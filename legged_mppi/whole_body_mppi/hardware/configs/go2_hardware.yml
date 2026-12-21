@@ -1,0 +1,62 @@
+# Go2 hardware runtime (scripts/run_mppi_go2.py).
+#
+# Values marked (real) come from the Go2 profile already validated on the robot with
+# quadruped_ros2_control (robot_control.yaml, task.info, the Unitree hardware interface).
+# The MPPI joint gains are not here: they are robots.GO2.kp/kd, the gains of the MuJoCo
+# actuators MPPI plans with, so hardware and rollouts cannot disagree.
+
+control_rate: 500.0        # [Hz] LowCmd rate (real: controller update_rate)
+mppi_rate: 100.0           # [Hz] MPPI updates; the gait and warm start advance 10 ms per update
+state_timeout: 0.05        # [s] newest LowState older than this -> passive (real: state watchdog)
+first_state_timeout: 5.0   # [s] at startup: no LowState -> exit without sending any LowCmd
+
+passive:
+  kd: 3.5                  # joint damping with kp 0 and no torque (real: StatePassive)
+
+stand:
+  kp: 80.0                 # (real: stand_kp, stand_kd)
+  kd: 3.5
+  pose: [0.0, 0.785398, -1.5708]   # hip, thigh, calf of every leg (real: stand_pos)
+  blend_time: 1.2          # [s] tanh blend from the measured pose to the stand pose (real: fixed stand)
+  ready_after: 1.5         # MPPI may start once the blend progress (in blend_time) reaches this
+
+mppi:
+  command_timeout: 0.1        # [s] newest target older than this -> passive
+  first_command_timeout: 2.0  # [s] no first target after entry -> back to stand
+  entry_ramp_time: 0.5        # [s] linear blend from the entry pose to the MPPI targets
+  max_entry_error: 0.5        # [rad] first target vs measured joint position -> back to stand
+  max_target_step: 0.5        # [rad] between consecutive targets -> passive
+  max_tilt: 0.8               # [rad] base z axis vs world z -> passive
+
+estimator:                    # linear Kalman filter, IMU + leg kinematics (real: kalmanFilter)
+  foot_force_threshold: 22.0  # contact when LowState foot_force is above this (real: feet_force_threshold)
+  foot_radius: 0.02
+  imu_process_noise_position: 0.02
+  imu_process_noise_velocity: 0.02
+  foot_process_noise_position: 0.002
+  foot_sensor_noise_position: 0.005
+  foot_sensor_noise_velocity: 0.1
+  foot_height_sensor_noise: 0.01
+  swing_noise_scale: 100.0    # noise scale of the rows of a leg without contact
+  rolling_contact_compensation: true
+
+task_frame:
+  # Observation z = estimated height above the ground + height_offset. The offset is where the
+  # MPPI rollout model (models/go2/go2_scene_mppi_pyr.xml) rests relative to the geometric height
+  # the estimator measures: floor at -0.01 and soft feet sinking ~1.4 mm under the stand load.
+  # Without it every rollout would start with the feet in the air or in the floor.
+  # tests/test_go2_hw_runtime.py checks it against the model.
+  height_offset: -0.0114
+
+# Task teleop_hw: the remote sticks move the MPPI target pose (hardware/teleop.py).
+#   left stick: forward/back (ly), sideways (lx); right stick: yaw (rx). Same mapping as the OCS2 stack.
+# Limits from MuJoCo runs of this MPPI (gait walk_fast): forward follows 0.3 m/s (0.35 at most),
+# sideways reaches 0.12-0.15 m/s, backward 0.15-0.25 m/s, turning 1 rad/s.
+teleop:
+  deadzone: 0.08           # (real: RcMapper deadzone)
+  max_speed_x: 0.3         # [m/s] ly at full tilt
+  max_speed_y: 0.15        # [m/s] lx at full tilt
+  max_yaw_rate: 0.6        # [rad/s] rx at full tilt
+  max_lead: 0.3            # [m] the target stays this close to the robot; after the sticks are
+                           #     released the robot walks at most this far onto the target
+  max_yaw_lead: 0.6        # [rad]

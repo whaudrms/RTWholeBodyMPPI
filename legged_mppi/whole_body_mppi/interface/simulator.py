@@ -7,7 +7,6 @@ import numpy as np
 from scipy.spatial.transform import Rotation as R
 import tqdm
 from PIL import Image
-from whole_body_mppi.control.safety.errors import FilterFailure
 
 class Simulator:
     """
@@ -38,7 +37,7 @@ class Simulator:
                 T = 200, dt = 0.01, viewer = True, gravity = True,
                 # stiff=False
                 timeconst=0.02, dampingratio=1.0, ctrl_rate=100,
-                save_dir="./frames", save_frames=False, robot="go1", initial_key="home", model_variant="full"
+                save_dir="./frames", save_frames=False, robot="go1", initial_key="home"
                 ):
         # filter
 
@@ -51,11 +50,7 @@ class Simulator:
         self.update_ratio = round(ratio)
         self.interpolate_cam = False
         # model
-        if robot == 'go1_dm':
-            from whole_body_mppi.models.go1_dm.rollout_model import load_runtime_model
-            self.model = load_runtime_model(model_path, model_variant, dt)
-        else:
-            self.model = mujoco.MjModel.from_xml_path(str(model_path))
+        self.model = mujoco.MjModel.from_xml_path(str(model_path))
         self.model.opt.timestep = dt
         #self.model.opt.enableflags = 1 # to override contact settings
         self.model.opt.o_solref = np.array([timeconst, dampingratio])
@@ -78,16 +73,12 @@ class Simulator:
                                           agent.act_min, agent.act_max).copy()
             agent.reset_planner()
 
-        # The display model is independent of rollout/physics complexity.
         self.robot = robot
         self.model_path = model_path
-        self.render_model, self.render_data = self.model, self.data
-        self._detailed_visual = None
         # viewer
         if viewer:
-            self.initialize_rendering()
             import mujoco_viewer
-            self.viewer = mujoco_viewer.MujocoViewer(self.render_model, self.render_data, hide_menus=True)
+            self.viewer = mujoco_viewer.MujocoViewer(self.model, self.data, hide_menus=True)
         else:
             self.viewer = None
 
@@ -100,27 +91,10 @@ class Simulator:
         self.command_history = np.zeros((self.T, 3)) if getattr(agent, 'velocity_tracking', False) else None
         self.command_target_history = np.zeros((self.T, 3)) if self.command_history is not None else None
         self.cost = np.zeros((1, self.T))
-        self.ee_errors = np.zeros(self.T) if hasattr(agent, 'ee_objective') else None
-        self.ee_velocities = np.zeros((self.T, 3)) if hasattr(agent, 'ee_objective') else None
-        self.ee_commands = np.zeros((self.T, 3)) if hasattr(agent, 'ee_objective') else None
-        self.ee_positions = np.zeros((3, self.T)) if self.ee_errors is not None else None
 
         # Ensure the directory exists
         if self.save_frames and not os.path.exists(self.save_dir):
             os.makedirs(self.save_dir)
-
-    def initialize_rendering(self):
-        """Lazily load detailed DM visuals; headless runs avoid this work."""
-        if self.robot == 'go1_dm' and self._detailed_visual is None:
-            from whole_body_mppi.models.go1_dm.visualization import DetailedDMVisual
-            self._detailed_visual = DetailedDMVisual(self.model_path, self.model)
-            self.render_model = self._detailed_visual.model
-            self.render_data = self._detailed_visual.data
-        self.sync_render_state()
-
-    def sync_render_state(self):
-        if self._detailed_visual is not None:
-            self._detailed_visual.sync(self.data)
 
     def step(self, ctrl=None):
         self.data.ctrl[:] = ctrl
@@ -136,20 +110,6 @@ class Simulator:
         if self.command_history is not None:
             self.command_history[t] = self.agent.command_velocity
             self.command_target_history[t] = self.agent.command_target
-        if self.ee_errors is not None:
-            objective = self.agent.ee_objective
-            position = objective.positions(self.data.qpos)
-            if objective.frame == 'world':
-                self.ee_positions[:, t] = position
-            else:
-                from whole_body_mppi.control.costs.end_effector import quaternion_matrix
-                self.ee_positions[:, t] = self.data.qpos[:3]+quaternion_matrix(self.data.qpos[3:7])@position
-            if getattr(objective, 'velocity_tracking', False):
-                self.ee_velocities[t] = objective.velocities(self.data.qpos, self.data.qvel)
-                self.ee_commands[t] = objective.command_at(self.data.time)
-                self.ee_errors[t] = np.linalg.norm(self.ee_velocities[t]-self.ee_commands[t])
-            else:
-                self.ee_errors[t] = np.linalg.norm(position-objective.target)
         if self.agent is not None:
             if t % self.update_ratio == 0 or t == self.T - 1:
                 self.cost[0, t] = self.agent.eval_best_trajectory()
@@ -191,7 +151,6 @@ class Simulator:
 
     def run(self):
         self.run_started_at = datetime.now(ZoneInfo("Asia/Seoul"))
-        self.filter_failure = None
         completed_steps = 0
         tqdm_range = tqdm.tqdm(range(self.T-1))
         action = self.data.ctrl.copy()
@@ -202,15 +161,7 @@ class Simulator:
 
             if self.agent is not None:
                 if t % self.update_ratio == 0:
-                    try:
-                        action = self.agent.update(np.concatenate([self.data.qpos, self.data.qvel], axis=0))
-                    except FilterFailure:
-                        qp_filter = getattr(self.agent, 'qp_filter', None)
-                        if qp_filter is None or qp_filter.failure is None:
-                            raise
-                        self.filter_failure = qp_filter.failure
-                        print(f"Simulation stopped before applying command: {self.filter_failure['reason']}")
-                        break
+                    action = self.agent.update(np.concatenate([self.data.qpos, self.data.qvel], axis=0))
                 self.data.ctrl = action
                 if self.command_history is not None:
                     self.command_history[t] = self.agent.command_velocity
@@ -226,11 +177,6 @@ class Simulator:
             if self.viewer is not None and not self.viewer.is_alive:
                 break
             if self.viewer is not None and t % self.update_ratio == 0:
-                self.sync_render_state()
-                if self.ee_errors is not None and not getattr(self.agent.ee_objective, 'velocity_tracking', False):
-                    self.viewer.add_marker(pos=self.agent.ee_objective.target_world(self.data.qpos),
-                                           size=[0.025]*3, rgba=[0, 1, 0, 0.8],
-                                           type=mujoco.mjtGeom.mjGEOM_SPHERE, label='EE target')
                 if not getattr(self.agent, 'velocity_tracking', False):
                     self.viewer.add_marker(
                         pos=self.agent.body_ref[:3]*1,         # Position of the marker
@@ -255,19 +201,6 @@ class Simulator:
             from whole_body_mppi.analysis.cmd_vel_plot import save_cmd_vel_plot
             self.cmd_vel_plot_path = save_cmd_vel_plot(self)
             print(f'Command tracking plot: {self.cmd_vel_plot_path}')
-        qp_filter = getattr(self.agent, 'qp_filter', None)
-        if qp_filter is not None:
-            import json
-            report = dict(task=self.agent.task, solver=self.agent.mppi_mode,
-                          safety=getattr(self.agent, "safety_mode", None),
-                          started_at=self.run_started_at.isoformat(),
-                          simulated_time=float(self.data.time), initial_key=self.initial_key,
-                          filter_config=qp_filter.cfg,
-                          barrier_config=qp_filter.barrier.cfg, failure=self.filter_failure,
-                          history=qp_filter.history)
-            self.qp_report_path = self.cmd_vel_plot_path.with_suffix('.qp.json')
-            self.qp_report_path.write_text(json.dumps(report, indent=2))
-            print(f'QP diagnostics: {self.qp_report_path}')
         return None
 
     def plot_trajectory(self):
@@ -327,11 +260,6 @@ class Simulator:
         plt.legend()
         plt.xlabel("Time (s)")
         plt.ylabel("Control (angles)")
-        if self.ee_errors is not None:
-            plt.figure()
-            plt.plot(self.time, self.ee_errors)
-            plt.xlabel("Time (s)")
-            plt.ylabel('EE velocity error (m/s)' if getattr(self.agent.ee_objective, 'velocity_tracking', False) else 'EE position error (m)')
         plt.show()
         
         return None

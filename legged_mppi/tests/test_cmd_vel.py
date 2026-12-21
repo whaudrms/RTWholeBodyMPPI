@@ -50,9 +50,10 @@ class CommandVelocityTests(unittest.TestCase):
         _, rate, _ = heading_velocity(quat, np.zeros((1, 3)), body_omega)
         np.testing.assert_allclose(rate, [.4])
 
-    def test_rejects_arm_robot(self):
+    def test_rejects_other_robot(self):
+        # walk_straight_cmd_vel is tuned for Go1 only (required_robot).
         with self.assertRaises(ValueError):
-            LocomotionController('walk_straight_cmd_vel', robot='go1_dm')
+            LocomotionController('walk_straight_cmd_vel', robot='go2')
 
 
 if __name__ == '__main__':

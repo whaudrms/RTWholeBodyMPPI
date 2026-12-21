@@ -4,4 +4,3 @@ numpy
 mujoco-python-viewer==0.1.4
 matplotlib
 tqdm==4.66.5
-osqp>=1.0,<2

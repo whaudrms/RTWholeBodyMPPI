@@ -32,11 +32,11 @@ for a zero command; automatic gait switching is not implemented.
 horizontal velocity weights are 1000 each and yaw-rate weight is 100; these are
 starting values, not validated tracking or stability guarantees. Existing walk
 configuration and waypoint task behavior are retained. The script supports the
-existing solver flags. This task adds no CLF, CBF, QP, or hardware launch path.
+existing solver flags. This task adds no hardware launch path.
 
 Validation: command-cost translation/yaw invariance, non-mutating state handling,
 velocity-error sensitivity, command slew limits, continuous task lifecycle,
-tilt-aware yaw rate, and rejection of Go1+DM are covered in `tests/test_cmd_vel.py`.
+tilt-aware yaw rate, and rejection of other robots are covered in `tests/test_cmd_vel.py`.
 A 300-step MPOPI smoke run completed with zero MuJoCo warnings; tracking quality
 and 100 Hz wall-clock performance have not been established.
 
@@ -48,31 +48,15 @@ include task, robot, solver, sample budget, horizon, iterations, temperature,
 timestep, sampling type, knots, seed, workers, simulated duration, and start time
 in Asia/Seoul (KST). Timestamped filenames avoid overwriting previous runs.
 
-Use `--shield-mppi` for experimental DCBF costs and bounded local repair; see
-[Shield-MPPI implementation and limitations](shield_mppi.md).
-
-Use `--clf-cbf-qp` for the separate Python/OSQP current-input filter. QP mode
-starts standing and stops on any failed solve or nonlinear verification; see
-[CLF-CBF-QP design, settings and failure behavior](clf_cbf_qp.md).
-
 All simulation solver modes start standing (`home`) by default, with the nominal
 plan initialized to the same pose controls. Use `--initial-key sit` to explicitly
 start seated. No separate standing hold interval is inserted before walking.
 
-
-Optimizer and safety are independent CLI groups:
+Choose one optimizer (`--mppi`, `--dial-mpc`, `--cma-mppi`, `--mpopi`, `--mbd`);
+no flag retains the YAML optimizer settings. Plot titles and filenames name the
+optimizer, so runs of different solvers can be compared side by side:
 
 ```bash
-python legged_mppi/scripts/simulate_mppi.py --task walk_straight_cmd_vel --mpopi --clf-cbf-qp
-python legged_mppi/scripts/simulate_mppi.py --task walk_straight_cmd_vel --mbd --shield-mppi
+python legged_mppi/scripts/simulate_mppi.py --task walk_straight_cmd_vel --mpopi --headless --steps 500
+python legged_mppi/scripts/simulate_mppi.py --task walk_straight_cmd_vel --mbd --headless --steps 500
 ```
-
-Choose one optimizer (`--mppi`, `--dial-mpc`, `--cma-mppi`, `--mpopi`, `--mbd`)
-and at most one safety layer (`--shield-mppi`, `--clf-cbf-qp`). Safety alone defaults
-to one-pass MPPI for compatibility; no flags retain YAML optimizer settings.
-Safety does not change an explicitly selected optimizer's iterations or noise
-schedule. Safety flags are exposed only in the simulation CLI. Plot titles,
-filenames and QP JSON distinguish the optimizer from the safety layer. Shield
-retains its nominal-plan warm-start policy; optimizer covariance state is not
-reset by the per-cycle repair. Successful composition is not a performance or
-safety guarantee; cost scaling and covariance adaptation still require tuning.

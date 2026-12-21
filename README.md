@@ -78,10 +78,9 @@ docker ps
 ---
 ## Simulation
 
-### Go1 + reBot B601-DM assembly
+### Unitree Go2
 
-A separate MuJoCo model and posture-hold preview are available: [model, assumptions, and commands](legged_mppi/whole_body_mppi/models/go1_dm/README.md). Run `python legged_mppi/scripts/preview_go1_dm.py` from the repository root. Run existing locomotion tasks with `python legged_mppi/scripts/simulate_mppi.py --robot go1_dm --task walk_straight --mpopi`. The optimizer controls the legs. `--rollout-model full` (default) retains the six-axis arm dynamics with primitive geometry; `simple` aggregates the arm at home into one rigid payload with preserved mass, center of mass and composite inertia. Prediction and simulation use the selected simplified DM representation at the Go1 timestep (10 ms, no substeps). The viewer displays the original detailed DM meshes, synchronized by kinematics without running detailed physics.
-Whole-body EE control uses dedicated tasks: `--robot go1_dm --task ee_reach_cmd_vel --mpopi` for world-frame EE linear velocity tracking with a stationary body command, or `--robot go1_dm --task ee_walk_cmd_vel --mpopi` for walking with an EE velocity command relative to the trunk. Set EE commands, durations and frames in `control/tasks/definitions.py`; set planner parameters and cost weights in `control/configs/mppi_ee_reach_cmd_vel.yml` or `mppi_ee_walk_cmd_vel.yml` (under `legged_mppi/whole_body_mppi/`). Both require the full model. See the model documentation for scope and validation.
+Flat-ground locomotion tasks also run on a Go2 model: `python legged_mppi/scripts/simulate_mppi.py --robot go2 --task walk_straight_hw`. See [the model, its sources and its fitted values](legged_mppi/whole_body_mppi/models/go2/README.md).
 
 ### Locomotion tasks
 
@@ -155,6 +154,20 @@ rosrun legged_mppi simulate_mppi.py --task stairs
 ``` 
 ---
 ## Hardware
+### Unitree Go2 (unitree_sdk2, no ROS)
+
+`legged_mppi/scripts/run_mppi_go2.py` runs the gait MPPI on a Go2 directly over unitree_sdk2 DDS, with its own state estimator, stand-up and safety checks; the same program drives the `unitree_mujoco` simulator. Install, operating procedure and safety behavior: [Go2 hardware runtime](legged_mppi/whole_body_mppi/hardware/README.md).
+
+```bash
+source legged_mppi/scripts/setup_go2.bash enp52s0    # network, conda env, release of the official controller
+python legged_mppi/scripts/run_mppi_go2.py --interface enp52s0 --task walk_straight_hw
+#   keys: 2 stand up, 4 start MPPI, 1 passive, q quit (remote: L2+A, L2+Y, SELECT/B)
+```
+
+With `--task teleop_hw` the remote sticks drive the robot once MPPI runs: left stick forward/back and sideways, right stick turning.
+
+The Go1 instructions below use ROS 1 and `legged_control`.
+
 ### Locomotion tasks
 
 <center>
