@@ -16,12 +16,11 @@
 │       ├── analysis
 │       │   └── ...
 │       ├── control
-│       │   ├── configs                  # Task YAML settings
-│       │   ├── tasks
-│       │   │   ├── base.py               # Go1 setup and task/solver integration
-│       │   │   ├── definitions.py        # Task registry
-│       │   │   ├── locomotion.py         # Goals and gait references
-│       │   │   └── locomanipulation.py
+│       │   ├── controllers
+│       │   │   ├── configs               # Task YAML settings
+│       │   │   ├── base_controller.py    # BaseMPPI: setup and task/solver integration
+│       │   │   ├── mppi_locomotion.py    # MPPI: goals and gait references
+│       │   │   └── mppi_locomanipulation.py  # MPPI_box_push
 │       │   ├── costs
 │       │   │   ├── locomotion.py
 │       │   │   └── locomanipulation.py
@@ -35,7 +34,6 @@
 │       │   │   └── options.py            # CLI mode selection
 │       │   ├── rollouts
 │       │   │   └── mujoco.py             # Parallel MuJoCo workers
-│       │   ├── controllers              # Compatibility imports only
 │       │   ├── gait_scheduler
 │       │   │   ├── gaits
 │       │   │   │   ├── FAST
@@ -74,7 +72,7 @@
 │       │       └── urdf
 │       └── utils
 │           ├── __init__.py
-│           ├── tasks.py
+│           ├── tasks.py                  # Task registry
 │           └── transforms.py
 ├── animations
 │   ├── ...

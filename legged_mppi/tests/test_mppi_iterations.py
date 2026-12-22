@@ -9,8 +9,8 @@ from unittest.mock import patch
 import mujoco
 import numpy as np
 
-from whole_body_mppi.control.tasks.locomotion import LocomotionController as MPPI
-from whole_body_mppi.control.tasks.locomanipulation import LocomanipulationController as MPPI_box_push
+from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
+from whole_body_mppi.control.controllers.mppi_locomanipulation import MPPI_box_push
 
 
 from whole_body_mppi.control.solvers.options import (

@@ -2,6 +2,9 @@
 
 Cubic sampling adapts covariance at knots; normal sampling adapts each step.
 n_samples is the total rollout budget across all iterations.
+
+The CMA Evolution Strategy: A Tutorial
+https://arxiv.org/pdf/1604.00772
 """
 import numpy as np
 from scipy.interpolate import CubicSpline

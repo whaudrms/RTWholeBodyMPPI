@@ -5,7 +5,7 @@ import mujoco
 import numpy as np
 
 from whole_body_mppi.control.robots import GO2, JOINT_NAMES, LEGS
-from whole_body_mppi.control.tasks.base import PACKAGE_ROOT
+from whole_body_mppi.control.controllers.base_controller import PACKAGE_ROOT
 
 
 class Go2ModelTests(unittest.TestCase):

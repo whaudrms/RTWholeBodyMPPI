@@ -5,7 +5,7 @@ which is also qpos[7:19] and the row order of the gait reference files.
 """
 from dataclasses import dataclass
 
-from whole_body_mppi.control.tasks.definitions import DEFAULT_MODEL_PATH, DEFAULT_SIM_PATH
+from whole_body_mppi.utils.tasks import DEFAULT_MODEL_PATH, DEFAULT_SIM_PATH
 
 LEGS = ('FR', 'FL', 'RR', 'RL')
 JOINT_NAMES = tuple(f'{leg}_{part}_joint' for leg in LEGS for part in ('hip', 'thigh', 'calf'))
@@ -65,7 +65,6 @@ def resolve_task_paths(task, task_data, robot):
 
 
 def flat_ground_tasks(tasks):
-    """Task names that Go2 can run: flat-ground scenes without robot requirements."""
+    """Task names that Go2 can run: the flat-ground scenes."""
     return [name for name, data in tasks.items()
-            if data['model_path'] == DEFAULT_MODEL_PATH and data['sim_path'] == DEFAULT_SIM_PATH
-            and 'required_robot' not in data]
+            if data['model_path'] == DEFAULT_MODEL_PATH and data['sim_path'] == DEFAULT_SIM_PATH]

@@ -2,6 +2,9 @@
 
 Finite forward diffusion of the warm start is followed by deterministic
 Monte Carlo score ascent. n_samples is the total rollout budget.
+
+Model-Based Diffusion for Trajectory Optimization
+https://arxiv.org/pdf/2407.01573
 """
 import numpy as np
 from scipy.interpolate import CubicSpline

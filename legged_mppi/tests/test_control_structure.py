@@ -1,4 +1,4 @@
-"""Exercise task-independent solver use and the refactored integration paths."""
+"""Exercise task-independent solver use and the task controller integration."""
 import unittest
 
 import mujoco
@@ -6,10 +6,10 @@ import numpy as np
 
 from whole_body_mppi.control.solvers.base import MPPISolver
 from whole_body_mppi.control.solvers.options import apply_mppi_mode
-from whole_body_mppi.control.tasks.base import CONTROL_ROOT, PACKAGE_ROOT
-from whole_body_mppi.control.tasks.definitions import TASKS
-from whole_body_mppi.control.tasks.locomotion import LocomotionController
-from whole_body_mppi.control.tasks.locomanipulation import LocomanipulationController
+from whole_body_mppi.control.controllers.base_controller import BASE_DIR, PACKAGE_ROOT
+from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
+from whole_body_mppi.control.controllers.mppi_locomanipulation import MPPI_box_push
+from whole_body_mppi.utils.tasks import TASKS
 
 
 class ControlStructureTests(unittest.TestCase):
@@ -46,21 +46,12 @@ class ControlStructureTests(unittest.TestCase):
     def test_registry_resources_resolve(self):
         for task, params in TASKS.items():
             with self.subTest(task=task):
-                self.assertTrue((CONTROL_ROOT / params['config_path']).is_file())
+                self.assertTrue((BASE_DIR / params['config_path']).is_file())
                 self.assertTrue((PACKAGE_ROOT / params['model_path']).is_file())
                 self.assertTrue((PACKAGE_ROOT / params['sim_path']).is_file())
 
-    def test_legacy_imports(self):
-        from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
-        from whole_body_mppi.control.controllers.mppi_locomanipulation import MPPI_box_push
-        from whole_body_mppi.utils.tasks import TASKS as legacy_tasks
-        self.assertIs(MPPI, LocomotionController)
-        self.assertIs(MPPI_box_push, LocomanipulationController)
-        self.assertIs(legacy_tasks, TASKS)
-
     def test_selected_plan_cost_for_both_state_layouts(self):
-        for cls, task in ((LocomotionController, 'stand'),
-                          (LocomanipulationController, 'push_box')):
+        for cls, task in ((MPPI, 'stand'), (MPPI_box_push, 'push_box')):
             with self.subTest(task=task):
                 agent = cls(task)
                 try:

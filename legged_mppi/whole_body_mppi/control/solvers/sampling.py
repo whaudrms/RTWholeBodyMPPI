@@ -1,4 +1,8 @@
-"""Gaussian action sampling and iteration/horizon covariance annealing."""
+"""Gaussian action sampling and iteration/horizon covariance annealing.
+
+Full-Order Sampling-Based MPC for Torque-Level Locomotion Control via Diffusion-Style Annealing
+https://arxiv.org/pdf/2409.15610
+"""
 import numpy as np
 from scipy.interpolate import CubicSpline
 

@@ -8,8 +8,8 @@ import numpy as np
 import yaml
 
 from whole_body_mppi.control.robots import GO2
-from whole_body_mppi.control.tasks.base import PACKAGE_ROOT
-from whole_body_mppi.control.tasks.locomotion import LocomotionController
+from whole_body_mppi.control.controllers.base_controller import PACKAGE_ROOT
+from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
 from whole_body_mppi.hardware.config import DEFAULT_CONFIG_PATH, load_config
 from whole_body_mppi.hardware.teleop import StickTeleop, apply_deadzone, remote_sticks
 
@@ -104,7 +104,7 @@ class ConfigTests(unittest.TestCase):
 
 class PoseTrackingTaskTests(unittest.TestCase):
     def test_goal_pose_sets_the_reference_and_update_keeps_the_yaw(self):
-        agent = LocomotionController(task='teleop_hw', robot='go2')
+        agent = MPPI(task='teleop_hw', robot='go2')
         try:
             assert agent.pose_tracking and agent.gait_scheduler.type == 'walk_fast'
             agent.set_goal_pose(0.3, -0.2, 1.0, (0.1, 0.0, 0.2))
@@ -126,7 +126,7 @@ class PoseTrackingTaskTests(unittest.TestCase):
             agent.shutdown()
 
     def test_waypoint_tasks_refuse_goal_poses(self):
-        agent = LocomotionController(task='stand_hw', robot='go2')
+        agent = MPPI(task='stand_hw', robot='go2')
         try:
             assert not agent.pose_tracking
             with self.assertRaises(ValueError):

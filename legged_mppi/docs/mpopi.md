@@ -34,7 +34,7 @@ it does not persist like CMA-MPPI covariance. DIAL annealing is not applied.
 
 ## Settings
 
-Optional settings in the task YAML under `whole_body_mppi/control/configs/`:
+Optional settings in the task YAML under `whole_body_mppi/control/controllers/configs/`:
 
 ```yaml
 mpopi:

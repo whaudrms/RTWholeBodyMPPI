@@ -1,4 +1,8 @@
-"""Nominal and annealed iterative MPPI updates."""
+"""Nominal and annealed iterative MPPI updates.
+
+Real-Time Whole-Body Control of Legged Robots with Model-Predictive Path Integral Control
+https://arxiv.org/abs/2409.10469
+"""
 import numpy as np
 from whole_body_mppi.control.solvers.budget import rollout_batches
 

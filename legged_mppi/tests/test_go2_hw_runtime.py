@@ -12,7 +12,7 @@ import numpy as np
 import yaml
 
 from whole_body_mppi.control.robots import GO2, JOINT_NAMES
-from whole_body_mppi.control.tasks.base import PACKAGE_ROOT
+from whole_body_mppi.control.controllers.base_controller import PACKAGE_ROOT
 from whole_body_mppi.hardware import mppi_worker
 from whole_body_mppi.hardware.config import DEFAULT_CONFIG_PATH, load_config
 from whole_body_mppi.hardware.estimator import LegKinematics

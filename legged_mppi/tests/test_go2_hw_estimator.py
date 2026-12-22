@@ -12,7 +12,7 @@ import mujoco
 import numpy as np
 
 from whole_body_mppi.control.robots import GO2, LEGS
-from whole_body_mppi.control.tasks.base import PACKAGE_ROOT
+from whole_body_mppi.control.controllers.base_controller import PACKAGE_ROOT
 from whole_body_mppi.hardware.config import load_config
 from whole_body_mppi.hardware.estimator import LegKinematics, LinearKalmanFilter, quat_to_matrix
 

@@ -2,38 +2,43 @@
 
 All paths below are relative to `legged_mppi/whole_body_mppi/control/`.
 
-| Directory | Responsibility |
+| Path | Responsibility |
 | --- | --- |
-| `tasks/` | Task registry, goal transitions, body/joint references, Go1 setup and state layouts |
+| `controllers/` | Task controllers (`MPPI`, `MPPI_box_push`, base `BaseMPPI`): goal transitions, body/joint references, robot setup and state layouts |
+| `controllers/configs/` | Task YAML settings (weights and solver parameters) |
 | `costs/` | Locomotion and locomanipulation cost calculations and quaternion errors |
 | `solvers/` | MPPI/DIAL/CMA/MPOPI/MBD optimization, Gaussian/cubic sampling, covariance and warm-start state |
 | `rollouts/` | MuJoCo batch integration and worker pool lifecycle |
-| `configs/` | Existing task YAML settings, moved without changing their values |
-| `gait_scheduler/` | Existing gait scheduling and gait assets |
-| `controllers/` | Compatibility imports for existing notebooks and external scripts |
+| `gait_scheduler/` | Gait scheduling and gait assets |
+| `robots.py` | Per-robot (Go1, Go2) joint limits, PD gains and flat-ground scenes |
+| `../utils/tasks.py` | Task registry (`TASKS`, `get_task`) |
+
+Class and module names follow the original repository; only the solver,
+cost and rollout code moved out of the controllers into their own modules.
 
 ## Task controllers
 
 ```python
-from whole_body_mppi.control.tasks.locomotion import LocomotionController
-from whole_body_mppi.control.tasks.locomanipulation import LocomanipulationController
+from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
+from whole_body_mppi.control.controllers.mppi_locomanipulation import MPPI_box_push
 from whole_body_mppi.control.solvers.options import apply_mppi_mode
 
-controller = LocomotionController('walk_straight')
+controller = MPPI('walk_straight')
 apply_mppi_mode(controller, 'cma-mppi')
 # action = controller.update(obs)
 controller.shutdown()
 ```
 
-Task definitions live in `tasks/definitions.py`. Its `config_path` values are
-relative to `control/`; model and simulation paths are relative to
-`whole_body_mppi/`. Edit weights and solver settings in `configs/`.
+Task definitions live in `utils/tasks.py`. Its `config_path` values are
+relative to `control/controllers/`; model and simulation paths are relative to
+`whole_body_mppi/`. Edit weights and solver settings in `controllers/configs/`.
 
-Task controllers inherit the shared `BaseTaskController` and their cost mixin.
-The task controller prepares the current references and implements
-`task_cost(states, actions)` for its state layout. `BaseTaskController.solve_task`
-calls the solver, advances the gait once, and commits the final plan once.
-Selected-plan evaluation uses the same task-specific state layout as planning.
+`MPPI` and `MPPI_box_push` inherit the shared `BaseMPPI` and their cost mixin
+(`LocomotionCost`, `LocomanipulationCost`). The controller prepares the current
+references and implements `task_cost(states, actions)` for its state layout.
+`BaseMPPI.solve_task` calls the solver, advances the gait once, and commits the
+final plan once. Selected-plan evaluation uses the same task-specific state
+layout as planning.
 
 ## Solver boundary
 
@@ -50,14 +55,12 @@ warm start by one step. CMA's covariance shift remains inside its update;
 reset and resize clear the adaptation state. `rollout_func` delegates batch
 integration to a separate `MujocoRollout` instance.
 
-## Compatibility and execution
+## Execution
 
 Existing script names and `--mppi`, `--dial-mpc`, `--cma-mppi`, `--mpopi`, `--mbd` options are
-unchanged. First-party scripts/tests use the new modules. Old imports of
-`controllers.mppi_locomotion.MPPI`,
-`controllers.mppi_locomanipulation.MPPI_box_push`, and `utils.tasks` remain
-available through thin compatibility modules. YAML files are now under
-`control/configs/`, rather than `control/controllers/configs/`.
+unchanged, and the original imports (`controllers.mppi_locomotion.MPPI`,
+`controllers.mppi_locomanipulation.MPPI_box_push`, `utils.tasks`) are the
+implementation modules themselves.
 
 ```bash
 PYTHONPATH=legged_mppi python legged_mppi/scripts/simulate_mppi.py --task walk_straight --cma-mppi

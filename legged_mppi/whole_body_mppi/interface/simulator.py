@@ -1,7 +1,5 @@
 import mujoco
 import os
-from datetime import datetime
-from zoneinfo import ZoneInfo
 import matplotlib.pyplot as plt
 import numpy as np
 from scipy.spatial.transform import Rotation as R
@@ -87,9 +85,6 @@ class Simulator:
         self.qvel = np.zeros((self.model.nv, self.T))
         self.ctrl = np.zeros((self.model.nu, self.T))
         self.time = np.zeros(self.T)
-        self.recorded_steps = 0
-        self.command_history = np.zeros((self.T, 3)) if getattr(agent, 'velocity_tracking', False) else None
-        self.command_target_history = np.zeros((self.T, 3)) if self.command_history is not None else None
         self.cost = np.zeros((1, self.T))
 
         # Ensure the directory exists
@@ -106,10 +101,6 @@ class Simulator:
         self.qvel[:, t] = self.data.qvel
         self.ctrl[:, t] = self.data.ctrl
         self.time[t] = self.data.time
-        self.recorded_steps = max(self.recorded_steps, t + 1)
-        if self.command_history is not None:
-            self.command_history[t] = self.agent.command_velocity
-            self.command_target_history[t] = self.agent.command_target
         if self.agent is not None:
             if t % self.update_ratio == 0 or t == self.T - 1:
                 self.cost[0, t] = self.agent.eval_best_trajectory()
@@ -150,7 +141,6 @@ class Simulator:
         image.save(filename)
 
     def run(self):
-        self.run_started_at = datetime.now(ZoneInfo("Asia/Seoul"))
         completed_steps = 0
         tqdm_range = tqdm.tqdm(range(self.T-1))
         action = self.data.ctrl.copy()
@@ -163,9 +153,6 @@ class Simulator:
                 if t % self.update_ratio == 0:
                     action = self.agent.update(np.concatenate([self.data.qpos, self.data.qvel], axis=0))
                 self.data.ctrl = action
-                if self.command_history is not None:
-                    self.command_history[t] = self.agent.command_velocity
-                    self.command_target_history[t] = self.agent.command_target
 
             mujoco.mj_step(self.model, self.data)
             completed_steps = t + 1
@@ -177,14 +164,13 @@ class Simulator:
             if self.viewer is not None and not self.viewer.is_alive:
                 break
             if self.viewer is not None and t % self.update_ratio == 0:
-                if not getattr(self.agent, 'velocity_tracking', False):
-                    self.viewer.add_marker(
-                        pos=self.agent.body_ref[:3]*1,         # Position of the marker
-                        size=[0.15, 0.15, 0.15],     # Size of the sphere
-                        rgba=[1, 0, 1, 1],           # Color of the sphere (red)
-                        type=mujoco.mjtGeom.mjGEOM_SPHERE, # Specify that this is a sphere
-                        label=""
-                    )
+                self.viewer.add_marker(
+                    pos=self.agent.body_ref[:3]*1,         # Position of the marker
+                    size=[0.15, 0.15, 0.15],     # Size of the sphere
+                    rgba=[1, 0, 1, 1],           # Color of the sphere (red)
+                    type=mujoco.mjtGeom.mjGEOM_SPHERE, # Specify that this is a sphere
+                    label=""
+                )
                             
                 self.viewer.render()
                 if self.save_frames:
@@ -197,10 +183,6 @@ class Simulator:
         
         if self.viewer is not None:
             self.viewer.close()
-        if self.command_history is not None:
-            from whole_body_mppi.analysis.cmd_vel_plot import save_cmd_vel_plot
-            self.cmd_vel_plot_path = save_cmd_vel_plot(self)
-            print(f'Command tracking plot: {self.cmd_vel_plot_path}')
         return None
 
     def plot_trajectory(self):

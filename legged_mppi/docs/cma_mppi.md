@@ -17,7 +17,7 @@ across `n_iterations` with the remainder assigned to earlier iterations.
 For example, 10 samples and 3 iterations use [4, 3, 3] candidates.
 CMA mode uses adaptive diagonal covariance instead of DIAL annealing.
 
-Task YAML files are in `legged_mppi/whole_body_mppi/control/configs/`.
+Task YAML files are in `legged_mppi/whole_body_mppi/control/controllers/configs/`.
 The implementation lives in `control/solvers/cma_mppi.py`; task integration
 is described in [control_structure.md](control_structure.md).
 

@@ -31,8 +31,8 @@ def run_worker(task, mppi_mode, mppi_rate, height_offset, teleop_config, state, 
     agent = None
     try:
         from whole_body_mppi.control.solvers.options import apply_mppi_mode
-        from whole_body_mppi.control.tasks.locomotion import LocomotionController
-        agent = LocomotionController(task=task, robot='go2')
+        from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
+        agent = MPPI(task=task, robot='go2')
         apply_mppi_mode(agent, mppi_mode)
         _loop(agent, mppi_rate, height_offset, state, targets, status, stop, teleop_config)
     except Exception:

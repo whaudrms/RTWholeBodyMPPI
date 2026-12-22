@@ -16,7 +16,7 @@ control-noise costs are added.
 
 ## Settings
 
-Optional task YAML section under `whole_body_mppi/control/configs/`:
+Optional task YAML section under `whole_body_mppi/control/controllers/configs/`:
 
 ```yaml
 mbd:

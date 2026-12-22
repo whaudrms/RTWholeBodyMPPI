@@ -35,8 +35,8 @@ import numpy as np  # noqa: E402
 
 from whole_body_mppi.control.robots import GO2, flat_ground_tasks  # noqa: E402
 from whole_body_mppi.control.solvers.options import add_mppi_mode_arguments  # noqa: E402
-from whole_body_mppi.control.tasks.base import PACKAGE_ROOT  # noqa: E402
-from whole_body_mppi.control.tasks.definitions import TASKS  # noqa: E402
+from whole_body_mppi.control.controllers.base_controller import PACKAGE_ROOT  # noqa: E402
+from whole_body_mppi.utils.tasks import TASKS  # noqa: E402
 from whole_body_mppi.hardware.config import DEFAULT_CONFIG_PATH, load_config  # noqa: E402
 from whole_body_mppi.hardware.fsm import Command, Mode, MotorCommand  # noqa: E402
 from whole_body_mppi.hardware.mppi_worker import run_worker  # noqa: E402

@@ -2,12 +2,12 @@ import rospy
 import argparse
 from whole_body_mppi.control.solvers.options import add_mppi_mode_arguments, apply_mppi_mode
 import numpy as np
-from whole_body_mppi.control.tasks.locomotion import LocomotionController
+from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
 from scipy.spatial.transform import Rotation as R
 
 from unitree_legged_msgs.msg import MotorState, MotorCmd
 from nav_msgs.msg import Odometry
-from whole_body_mppi.control.tasks.definitions import get_task
+from whole_body_mppi.utils.tasks import get_task
 
 KP_HIP_GAIN, KD_HIP_GAIN = 55, 3
 KP_THIGH_GAIN, KD_THIGH_GAIN = 55, 3
@@ -102,7 +102,7 @@ class Controller:
             rospy.signal_shutdown("No messages received, shutting down node")
             return
 
-        mppi = LocomotionController(task)
+        mppi = MPPI(task)
         apply_mppi_mode(mppi, mppi_mode)
 
         mppi.internal_ref = True

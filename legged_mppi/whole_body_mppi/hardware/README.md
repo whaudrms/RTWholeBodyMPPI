@@ -5,7 +5,7 @@ The same program drives the `unitree_mujoco` simulator for sim2sim tests.
 
 ```
  this process (500 Hz)                                     MPPI process (100 Hz)
- rt/lowstate ─> estimator ─> state machine ─> rt/lowcmd     task frame ─> LocomotionController
+ rt/lowstate ─> estimator ─> state machine ─> rt/lowcmd     task frame ─> MPPI (controller)
                   │             ▲  guard                        ▲                │
                   └─ shared state ┼──────────────────────────────┘                │
                                  └──────────── shared targets <──────────────────┘

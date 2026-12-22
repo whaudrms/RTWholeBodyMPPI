@@ -7,13 +7,13 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from whole_body_mppi.interface.simulator import Simulator
-from whole_body_mppi.control.tasks.locomotion import LocomotionController
-from whole_body_mppi.control.tasks.base import PACKAGE_ROOT
-from whole_body_mppi.control.tasks.definitions import TASKS, get_task
+from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
+from whole_body_mppi.control.controllers.base_controller import PACKAGE_ROOT
+from whole_body_mppi.utils.tasks import TASKS, get_task
 from whole_body_mppi.control.robots import flat_ground_tasks, resolve_task_paths
 from whole_body_mppi.control.solvers.options import add_mppi_mode_arguments, apply_mppi_mode
 
-VALID_TASKS = ['walk_straight_cmd_vel', 'stairs', 'stand', 'walk_octagon', 'walk_straight', 'big_box',
+VALID_TASKS = ['stairs', 'stand', 'walk_octagon', 'walk_straight', 'big_box',
                'walk_octagon_hw', 'walk_straight_hw', 'stand_hw', 'climb_box_hw']
 
 
@@ -21,7 +21,7 @@ def main(task, mppi_mode=None, robot='go1', *, headless=False, steps=2000, plot=
     """steps counts 10 ms control periods for either robot."""
     task_data = get_task(task)
     _, sim_path = resolve_task_paths(task, task_data, robot)
-    agent = LocomotionController(task=task, robot=robot)
+    agent = MPPI(task=task, robot=robot)
     try:
         apply_mppi_mode(agent, mppi_mode)
         simulator = Simulator(
@@ -45,18 +45,15 @@ def parse_args():
     parser.add_argument('--robot', choices=('go1', 'go2'), default='go1',
                         help='go2: Unitree Go2, flat-ground locomotion tasks only.')
     parser.add_argument('--task', required=True, choices=VALID_TASKS)
-    parser.add_argument('--headless', action='store_true', help='Disable interactive windows; cmd_vel tracking PNG is still saved.')
-    parser.add_argument('--no-plot', action='store_true', help='Disable interactive trajectory plots; cmd_vel tracking PNG is still saved.')
+    parser.add_argument('--headless', action='store_true', help='Disable the viewer and the trajectory plots.')
+    parser.add_argument('--no-plot', action='store_true', help='Disable the trajectory plots and the cost log.')
     parser.add_argument('--initial-key', choices=('home', 'sit', 'tune'), default='home',
                         help='Start pose keyframe (default: standing home).')
     parser.add_argument('--steps', type=int, default=2000, help='Number of 10 ms control periods (default: 2000).')
     add_mppi_mode_arguments(parser)
     args = parser.parse_args()
-    task_data = get_task(args.task)
     if args.robot == 'go2' and args.task not in flat_ground_tasks(TASKS):
         parser.error(f'{args.task} is not available for go2; choose from {flat_ground_tasks(TASKS)}')
-    if task_data.get('required_robot') and args.robot != task_data['required_robot']:
-        parser.error(f'{args.task} requires --robot {task_data["required_robot"]}')
     if args.steps < 1:
         parser.error('--steps must be positive')
     return args

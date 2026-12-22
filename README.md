@@ -84,8 +84,6 @@ Flat-ground locomotion tasks also run on a Go2 model: `python legged_mppi/script
 
 ### Locomotion tasks
 
-Go1 command-velocity tracking: `python legged_mppi/scripts/simulate_mppi.py --task walk_straight_cmd_vel --mpopi`. This continuous task tracks heading-frame forward/lateral velocity and yaw rate without position waypoints. See [command task settings and behavior](legged_mppi/docs/cmd_vel.md).
-
 <center>
 
 | **Walk Straight Task**                            | **Walk Octagon Task**                    |
@@ -240,11 +238,11 @@ rostopic hz /joint_controller_FL_calf/cmd
 
 ## Control Code Organization
 
-Task controllers and reference generation live in `control/tasks/`, task costs
+Task controllers and reference generation live in `control/controllers/`
+(`MPPI`, `MPPI_box_push` and their base `BaseMPPI`, named as in the original), task costs
 in `control/costs/`, optimization and sampling in `control/solvers/`, and
 parallel MuJoCo integration in `control/rollouts/`. These directories are under
-`legged_mppi/whole_body_mppi/`. Existing controller imports remain available
-through compatibility modules. See [the control structure guide](legged_mppi/docs/control_structure.md)
+`legged_mppi/whole_body_mppi/`. See [the control structure guide](legged_mppi/docs/control_structure.md)
 for module boundaries, imports, and configuration paths.
 
 Run MPOPI with `PYTHONPATH=legged_mppi python legged_mppi/scripts/simulate_mppi.py --task walk_straight --mpopi`.
@@ -252,7 +250,7 @@ See [MPOPI settings and behavior](legged_mppi/docs/mpopi.md).
 Use `--mbd` for model-based diffusion; see [MBD settings and behavior](legged_mppi/docs/mbd.md).
 
 ## Definitions
-Tasks are defined in the `legged_mppi/whole_body_mppi/control/tasks/definitions.py` file. This file contains the descrition of every task as a dictionary containing the following variables:
+Tasks are defined in the `legged_mppi/whole_body_mppi/utils/tasks.py` file. This file contains the descrition of every task as a dictionary containing the following variables:
 
 | **Parameter**       | **Description**                                                                                          |
 |----------------------|----------------------------------------------------------------------------------------------------------|
@@ -268,7 +266,7 @@ Tasks are defined in the `legged_mppi/whole_body_mppi/control/tasks/definitions.
 
 ### Hyperparameter Configuration
 
-MPPI hyperparameters are defined in YAML configuration files located in `legged_mppi/whole_body_mppi/control/configs`.
+MPPI hyperparameters are defined in YAML configuration files located in `legged_mppi/whole_body_mppi/control/controllers/configs`.
 These configuration files include:
 
 #### **Simulation Parameters**
@@ -316,12 +314,11 @@ RTWholeBodyMPPI/
 │       ├── analysis
 │       │   └── ...
 │       ├── control
-│       │   ├── configs                  # Task YAML settings
-│       │   ├── tasks
-│       │   │   ├── base.py               # Go1 setup and task/solver integration
-│       │   │   ├── definitions.py        # Task registry
-│       │   │   ├── locomotion.py         # Goals and gait references
-│       │   │   └── locomanipulation.py
+│       │   ├── controllers
+│       │   │   ├── configs               # Task YAML settings
+│       │   │   ├── base_controller.py    # BaseMPPI: setup and task/solver integration
+│       │   │   ├── mppi_locomotion.py    # MPPI: goals and gait references
+│       │   │   └── mppi_locomanipulation.py  # MPPI_box_push
 │       │   ├── costs
 │       │   │   ├── locomotion.py
 │       │   │   └── locomanipulation.py
@@ -335,7 +332,6 @@ RTWholeBodyMPPI/
 │       │   │   └── options.py            # CLI mode selection
 │       │   ├── rollouts
 │       │   │   └── mujoco.py             # Parallel MuJoCo workers
-│       │   ├── controllers              # Compatibility imports only
 │       │   ├── gait_scheduler
 │       │   │   ├── gaits
 │       │   │   │   ├── FAST
@@ -374,7 +370,7 @@ RTWholeBodyMPPI/
 │       │       └── urdf
 │       └── utils
 │           ├── __init__.py
-│           ├── tasks.py
+│           ├── tasks.py                  # Task registry
 │           └── transforms.py
 ├── animations
 │   ├── ...

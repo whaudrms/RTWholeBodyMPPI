@@ -3,6 +3,9 @@
 Port of the local study MPOPI optimizer to existing task costs and cubic knots.
 Covariance couples action axes at each knot/step, not different time points.
 n_samples is the shared total rollout budget across all iterations.
+
+Control of Legged Robots using Model Predictive Optimized Path Integral
+https://arxiv.org/pdf/2508.11917
 """
 import numpy as np
 from scipy.interpolate import CubicSpline
