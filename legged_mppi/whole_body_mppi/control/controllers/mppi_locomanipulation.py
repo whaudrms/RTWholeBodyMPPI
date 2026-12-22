@@ -6,6 +6,7 @@ from whole_body_mppi.control.controllers.base_controller import (
     BaseMPPI, BASE_DIR, PACKAGE_ROOT, GAIT_DIR)
 from whole_body_mppi.control.costs.locomanipulation import LocomanipulationCost
 from whole_body_mppi.control.gait_scheduler.scheduler import GaitScheduler
+from whole_body_mppi.control.robots import resolve_task_paths
 from whole_body_mppi.utils.transforms import calculate_orientation_quaternion
 
 # Paths for gait files
@@ -14,16 +15,20 @@ GAIT_TROT_PATH = str(GAIT_DIR / "MED/walking_gait_raibert_MED_0_5_15cm_100hz.tsv
 GAIT_WALK_PATH = str(GAIT_DIR / "MED/walking_gait_raibert_MED_0_1_10cm_100hz.tsv")
 
 class MPPI_box_push(LocomanipulationCost, BaseMPPI):
-    def __init__(self, task='push_box') -> None:
+    base_qpos_start = 7  # qpos = [box (7), robot (19)]
+
+    def __init__(self, task='push_box', robot='go1') -> None:
         """
         Initialize the MPPI controller with task-specific configurations.
 
         Args:
             task (str): The registered task name, such as 'push_box' or 'push_box_hw'.
+            robot (str): 'go1' or 'go2'.
         """
         print("Task: ", task)
 
         # Retrieve task-specific parameters
+        self.robot = robot
         self.task = task
         self.follow_box = False
         self.task_data = get_task(task)
@@ -32,7 +37,7 @@ class MPPI_box_push(LocomanipulationCost, BaseMPPI):
         self.cmd_vel = self.task_data['cmd_vel']
         self.goal_thresh = self.task_data['goal_thresh']
         self.desired_gait = self.task_data['desired_gait']
-        model_path = self.task_data['model_path']
+        model_path, _ = resolve_task_paths(task, self.task_data, robot)
         config_path = self.task_data['config_path']
 
         # Dynamically resolve paths for model and configuration files
@@ -40,7 +45,7 @@ class MPPI_box_push(LocomanipulationCost, BaseMPPI):
         MODEL_PATH = PACKAGE_ROOT / model_path
 
         # Initialize base MPPI
-        super().__init__(MODEL_PATH, CONFIG_PATH)
+        super().__init__(MODEL_PATH, CONFIG_PATH, robot=robot)
 
         params = self.params
         # Cost
@@ -80,6 +85,11 @@ class MPPI_box_push(LocomanipulationCost, BaseMPPI):
         # Debug information
         print(f"Initial goal {self.goal_index}: {self.goal_pos[self.goal_index] }")
         print(f"Initial gait {self.desired_gait[self.goal_index]}")
+
+    def goal_reached(self, position):
+        """Also when the box is near its target, as in scripts/run_mppi_locomanipulation.py."""
+        near_target = np.linalg.norm(self.box_state[:2] - self.x_box_ref[:2]) < 0.4
+        return super().goal_reached(position) or (self.follow_box and near_target)
 
     def next_goal(self):
         """

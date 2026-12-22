@@ -1,0 +1,35 @@
+<mujoco model="Quadruped Go2">
+  <!-- Task stairs, rollout and simulation: ten 0.15 m steps, 0.2 m deep, and a landing, as in the Go1 scene. -->
+  <include file="../common.xml"/>
+
+  <option cone="elliptic" impratio="100"/>
+  <size memory="1M"/>
+
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <global azimuth="-90" offheight="1024" offwidth="1024"/>
+  </visual>
+
+  <statistic extent="1" center="0 0 .3"/>
+
+  <worldbody>
+    <light pos="0 0 1.5" dir="0 0 -1" diffuse="0.5 0.5 0.5" specular="0.3 0.3 0.3"
+      directional="true" castshadow="false"/>
+    <geom name="floor" size="0 0 0.1" pos="0 0 -0.01" type="plane" material="blue_grid"/>
+    <geom name="step_1" type="box" size="0.1 0.75 0.075" pos="1.2 0 0.075"/>
+    <geom name="step_2" type="box" size="0.1 0.75 0.075" pos="1.4 0 0.225"/>
+    <geom name="step_3" type="box" size="0.1 0.75 0.075" pos="1.6 0 0.375"/>
+    <geom name="step_4" type="box" size="0.1 0.75 0.075" pos="1.8 0 0.525"/>
+    <geom name="step_5" type="box" size="0.1 0.75 0.075" pos="2.0 0 0.675"/>
+    <geom name="step_6" type="box" size="0.1 0.75 0.075" pos="2.2 0 0.825"/>
+    <geom name="step_7" type="box" size="0.1 0.75 0.075" pos="2.4 0 0.975"/>
+    <geom name="step_8" type="box" size="0.1 0.75 0.075" pos="2.6 0 1.125"/>
+    <geom name="step_9" type="box" size="0.1 0.75 0.075" pos="2.8 0 1.275"/>
+    <geom name="step_10" type="box" size="0.1 0.75 0.075" pos="3.0 0 1.425"/>
+    <geom name="step_11" type="box" size="0.1 0.75 0.075" pos="3.2 0 1.425"/>
+    <geom name="step_12" type="box" size="0.1 0.75 0.075" pos="3.4 0 1.425"/>
+  </worldbody>
+
+  <include file="go2_mppi.xml"/>
+  <include file="go2_keyframes.xml"/>
+</mujoco>

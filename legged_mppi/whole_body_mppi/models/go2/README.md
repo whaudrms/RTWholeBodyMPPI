@@ -5,7 +5,17 @@
 | `go2_mppi.xml` | robot: floating base, 12 position actuators, foot sites `FR FL RR RL` |
 | `go2_scene_mppi_pyr.xml` | MPPI rollout scene (pyramidal friction cone), `robots.GO2.model_path` |
 | `go2_scene_mppi.xml` | simulation scene (elliptic cone), `robots.GO2.sim_path` |
+| `go2_scene_mppi_pyr_big_box.xml` | task `big_box`: 0.35 m high box |
+| `go2_scene_mppi_stairs.xml` | task `stairs`: ten 0.15 m steps |
+| `go2_scene_mppi_pyr_climb_box_hw.xml` | task `climb_box_hw`: 0.2 m high box |
+| `go2_scene_mppi_pyr_push_box_14in.xml` | tasks `push_box`, `push_box_hw`: 3.7 kg box |
+| `go2_keyframes.xml` | start poses of the scenes without extra joints |
 | `assets/*.stl` | meshes, converted with `convert_meshes.py` |
+
+The obstacle and box scenes have the obstacles of their Go1 counterparts (`GO2_SCENES` in
+`control/robots.py`, checked by `tests/test_go2_model.py`) and, as for Go1, serve as rollout and
+simulation scene at once. They are for simulation only: the hardware runtime accepts flat-ground
+tasks alone, because its estimator assumes a flat floor.
 
 ## Order
 
@@ -24,7 +34,8 @@ that order too. (The upstream Unitree file declares FL, FR, RL, RR.)
   sends with every target; force limits 23.7 Nm (hip, thigh) and 45.43 Nm (calf).
 - Feet: friction 0.8. The `unitree_mujoco` scene uses 0.4; with 0.4 the robot slips under MPPI
   steps planned for 0.8 (see the hardware README).
-- Keyframes: `home` (stand, z 0.28), `sit`, `tune`.
+- Keyframes: `home` (stand, z 0.28), `sit`, `tune`. They are not in `go2_mppi.xml`, because a
+  keyframe must match the `nq` of the whole scene (26 with the push box).
 
 Go2 thigh and calf lengths (0.213 m) equal Go1's, so the Go1 gait references are reused.
 

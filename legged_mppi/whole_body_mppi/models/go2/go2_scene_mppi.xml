@@ -19,4 +19,5 @@
   </worldbody>
 
   <include file="go2_mppi.xml"/>
+  <include file="go2_keyframes.xml"/>
 </mujoco>

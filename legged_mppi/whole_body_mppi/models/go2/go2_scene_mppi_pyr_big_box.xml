@@ -1,0 +1,26 @@
+<mujoco model="Quadruped Go2">
+  <!-- Task big_box, rollout and simulation: 0.35 m high box, as in the Go1 scene. -->
+  <include file="../common.xml"/>
+
+  <option cone="pyramidal" impratio="100"/>
+  <size memory="1M"/>
+
+  <visual>
+    <headlight diffuse="0.6 0.6 0.6" ambient="0.3 0.3 0.3" specular="0 0 0"/>
+    <global azimuth="-90" offheight="1024" offwidth="1024"/>
+  </visual>
+
+  <statistic extent="1" center="0 0 .3"/>
+
+  <worldbody>
+    <light pos="0 0 1.5" dir="0 0 -1" diffuse="0.5 0.5 0.5" specular="0.3 0.3 0.3"
+      directional="true" castshadow="false"/>
+    <geom name="floor" size="0 0 0.1" pos="0 0 -0.01" type="plane" material="blue_grid"/>
+    <body name="box" pos="1 0 0">
+      <geom name="box" type="box" size="0.4 0.4 0.35" rgba="0 0.4 1 1"/>
+    </body>
+  </worldbody>
+
+  <include file="go2_mppi.xml"/>
+  <include file="go2_keyframes.xml"/>
+</mujoco>

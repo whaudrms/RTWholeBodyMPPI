@@ -1,4 +1,4 @@
-"""Per-robot leg limits, PD gains and flat-ground scenes for gait-based MPPI.
+"""Per-robot leg limits, PD gains and task scenes for gait-based MPPI.
 
 All vectors use the MuJoCo actuator order FR, FL, RR, RL x (hip, thigh, calf),
 which is also qpos[7:19] and the row order of the gait reference files.
@@ -43,6 +43,16 @@ GO2 = RobotProfile(
 
 ROBOTS = {'go1': GO1, 'go2': GO2}
 
+# Go2 counterpart of every Go1 scene in utils/tasks.py: same obstacles, Go2 robot.
+GO2_SCENES = {
+    DEFAULT_MODEL_PATH: GO2.model_path,
+    DEFAULT_SIM_PATH: GO2.sim_path,
+    'models/go1/go1_scene_mppi_pyr_big_box.xml': 'models/go2/go2_scene_mppi_pyr_big_box.xml',
+    'models/go1/go1_scene_mppi_stairs.xml': 'models/go2/go2_scene_mppi_stairs.xml',
+    'models/go1/go1_scene_mppi_pyr_climb_box_hw.xml': 'models/go2/go2_scene_mppi_pyr_climb_box_hw.xml',
+    'models/go1/go1_scene_mppi_pyr_push_box_14in.xml': 'models/go2/go2_scene_mppi_pyr_push_box_14in.xml',
+}
+
 
 def get_robot(robot):
     if robot not in ROBOTS:
@@ -51,20 +61,16 @@ def get_robot(robot):
 
 
 def resolve_task_paths(task, task_data, robot):
-    """Return (model_path, sim_path) of a task for the robot.
-
-    Go2 replaces the flat-ground Go1 scenes with its own; scenes with Go1-specific
-    obstacles or props are not available for Go2.
-    """
+    """Return (model_path, sim_path) of a task for the robot; Go2 uses its counterpart scenes."""
     model_path, sim_path = task_data['model_path'], task_data['sim_path']
     if robot != 'go2':
         return model_path, sim_path
-    if model_path != DEFAULT_MODEL_PATH or sim_path != DEFAULT_SIM_PATH:
-        raise ValueError(f"Task '{task}' uses a Go1-specific scene; Go2 supports flat-ground tasks only")
-    return GO2.model_path, GO2.sim_path
+    if model_path not in GO2_SCENES or sim_path not in GO2_SCENES:
+        raise ValueError(f"Task '{task}' has no Go2 scene; add it to GO2_SCENES in control/robots.py")
+    return GO2_SCENES[model_path], GO2_SCENES[sim_path]
 
 
 def flat_ground_tasks(tasks):
-    """Task names that Go2 can run: the flat-ground scenes."""
+    """Task names on flat ground: all the Go2 hardware runtime may run (its estimator assumes it)."""
     return [name for name, data in tasks.items()
             if data['model_path'] == DEFAULT_MODEL_PATH and data['sim_path'] == DEFAULT_SIM_PATH]

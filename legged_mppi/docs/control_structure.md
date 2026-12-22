@@ -10,7 +10,7 @@ All paths below are relative to `legged_mppi/whole_body_mppi/control/`.
 | `solvers/` | One module per optimization method (MPPI, DIAL-MPC, CMA-MPPI, MPOPI, MBD), shared solver state and warm start, rollout budget, knots and weights |
 | `rollouts/` | MuJoCo batch integration and worker pool lifecycle |
 | `gait_scheduler/` | Gait scheduling and gait assets |
-| `robots.py` | Per-robot (Go1, Go2) joint limits, PD gains and flat-ground scenes |
+| `robots.py` | Per-robot (Go1, Go2) joint limits, PD gains and task scenes (`GO2_SCENES`: Go1 scene -> Go2 scene) |
 | `../utils/tasks.py` | Task registry (`TASKS`, `get_task`) |
 
 Class and module names follow the original repository; only the solver,

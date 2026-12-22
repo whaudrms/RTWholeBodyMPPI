@@ -5,7 +5,7 @@ Sampling-based whole-body control for quadruped robots, in MuJoCo simulation and
 This repository builds on [RTWholeBodyMPPI](https://github.com/jrapudg/RTWholeBodyMPPI) by Juan Alvarez-Padilla et al. ([paper](https://arxiv.org/abs/2409.10469), [project page](https://whole-body-mppi.github.io/)), the Go1 MPPI controller for walking, climbing and box pushing. It adds:
 
 - **Five solvers** behind one interface: MPPI, DIAL-MPC, CMA-MPPI, MPOPI and model-based diffusion ([Solvers](#solvers)).
-- **Unitree Go2**: a MuJoCo model for the flat-ground tasks, and a hardware runtime over unitree_sdk2 without ROS ([Hardware: Go2](#unitree-go2-unitree_sdk2-no-ros)).
+- **Unitree Go2**: a MuJoCo model with scenes for the same tasks, and a hardware runtime for flat ground over unitree_sdk2 without ROS ([Hardware: Go2](#unitree-go2-unitree_sdk2-no-ros)).
 - **Separate modules** for controllers, costs, solvers and rollouts ([Code organization](#code-organization)).
 
 ![MPPI](./animations/mppi.gif)
@@ -90,14 +90,14 @@ In the Go1 container: `rosrun legged_mppi simulate_mppi.py --task <task>`.
 | Task | Go1 | Go2 | Run with |
 |---|:---:|:---:|---|
 | `stand`, `walk_straight`, `walk_octagon` | ✓ | ✓ | `simulate_mppi.py` |
-| `big_box`, `stairs` | ✓ | | `simulate_mppi.py` |
+| `big_box`, `stairs` | ✓ | ✓ (simulation only) | `simulate_mppi.py` |
 | `stand_hw`, `walk_straight_hw`, `walk_octagon_hw` | ✓ | ✓ | `simulate_mppi.py`, hardware scripts |
-| `climb_box_hw` | ✓ | | `simulate_mppi.py`, `run_mppi_locomotion.py` |
+| `climb_box_hw` | ✓ | ✓ (simulation only) | `simulate_mppi.py`, Go1: `run_mppi_locomotion.py` |
 | `teleop_hw` | | ✓ | `run_mppi_go2.py` |
-| `push_box` | ✓ | | [MPPI_tasks_push.ipynb](legged_mppi/notebooks/MPPI_tasks_push.ipynb) |
+| `push_box` | ✓ | ✓ (simulation only) | `simulate_mppi.py`, Go1: [MPPI_tasks_push.ipynb](legged_mppi/notebooks/MPPI_tasks_push.ipynb) |
 | `push_box_hw` | ✓ | | `run_mppi_locomanipulation.py` |
 
-The `_hw` tasks use the hardware settings (`*_hw.yml`). Go2 has flat-ground tasks only; see [the Go2 model](legged_mppi/whole_body_mppi/models/go2/README.md) for its sources and fitted values.
+The `_hw` tasks use the hardware settings (`*_hw.yml`). The Go2 hardware runtime accepts flat-ground tasks only, because its state estimator assumes a flat floor. Sources and fitted values of the Go2 model and its scenes: [Go2 model](legged_mppi/whole_body_mppi/models/go2/README.md).
 
 ### Go1 results (upstream)
 
@@ -260,7 +260,7 @@ PYTHONPATH=legged_mppi python -m unittest discover -s legged_mppi/tests
 ## Release notes
 
 **This repository**
-- 2026/12: Go2 model and hardware runtime with remote driving; one module per solver, with its own settings section.
+- 2026/12: Go2 model, obstacle and box pushing scenes, and hardware runtime with remote driving; box pushing in `simulate_mppi.py`; one module per solver, with its own settings section.
 - 2026/10: DIAL-MPC, CMA-MPPI, MPOPI and model-based diffusion solvers.
 
 **Upstream**

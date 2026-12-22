@@ -157,8 +157,8 @@ class Simulator:
             mujoco.mj_step(self.model, self.data)
             completed_steps = t + 1
             
-            error = np.linalg.norm(np.array(self.agent.body_ref[:3]) - np.array(self.data.qpos[:3]))
-            if t % self.update_ratio == 0 and error < self.agent.goal_thresh[self.agent.goal_index]:
+            base = self.agent.base_qpos_start
+            if t % self.update_ratio == 0 and self.agent.goal_reached(self.data.qpos[base:base + 3]):
                 self.agent.next_goal()
 
             if self.viewer is not None and not self.viewer.is_alive:
@@ -201,12 +201,13 @@ class Simulator:
         analysis_path = os.path.join(base_folfer, trajectory_name)
                                                                                                                                                
         np.savetxt(analysis_path, self.cost, delimiter='\t')
+        base = getattr(self.agent, 'base_qpos_start', 0)
         # position
         plt.figure()
         
-        plt.plot(self.time, self.qpos[0, :], label="x (sim)", ls="--", color="blue")
-        plt.plot(self.time, self.qpos[1, :], label="y (sim)", ls="--", color="orange")
-        plt.plot(self.time, self.qpos[2, :], label="z (sim)", ls="--", color="magenta")
+        plt.plot(self.time, self.qpos[base + 0, :], label="x (sim)", ls="--", color="blue")
+        plt.plot(self.time, self.qpos[base + 1, :], label="y (sim)", ls="--", color="orange")
+        plt.plot(self.time, self.qpos[base + 2, :], label="z (sim)", ls="--", color="magenta")
 
         plt.legend()
         plt.xlabel("Time (s)")
@@ -215,10 +216,10 @@ class Simulator:
         # orientation plot
         fig = plt.figure()
 
-        plt.plot(self.time, self.qpos[3, :], label="q0 (sim)", ls="--", color="blue")
-        plt.plot(self.time, self.qpos[4, :], label="q1 (sim)", ls="--", color="orange")
-        plt.plot(self.time, self.qpos[5, :], label="q2 (sim)", ls="--", color="magenta")
-        plt.plot(self.time, self.qpos[6, :], label="q3 (sim)", ls="--", color="green")
+        plt.plot(self.time, self.qpos[base + 3, :], label="q0 (sim)", ls="--", color="blue")
+        plt.plot(self.time, self.qpos[base + 4, :], label="q1 (sim)", ls="--", color="orange")
+        plt.plot(self.time, self.qpos[base + 5, :], label="q2 (sim)", ls="--", color="magenta")
+        plt.plot(self.time, self.qpos[base + 6, :], label="q3 (sim)", ls="--", color="green")
 
         plt.legend()
         plt.xlabel("Time (s)")

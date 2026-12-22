@@ -16,6 +16,8 @@ GAIT_DIR = BASE_DIR.parent / 'gait_scheduler/gaits'
 
 
 class BaseMPPI(MPPISolver):
+    base_qpos_start = 0  # index of the robot base position in qpos (after any other free bodies)
+
     def __init__(self, model_path, config_path, *, robot='go1'):
         with open(config_path, encoding='utf-8') as stream:
             self.params = yaml.safe_load(stream)
@@ -30,6 +32,12 @@ class BaseMPPI(MPPISolver):
             action_min=list(legs.action_min),
             action_max=list(legs.action_max))
         self.cost_func = self.calculate_total_cost
+
+    def goal_reached(self, position):
+        """Whether to call next_goal, given the robot base position."""
+        # A finished box push is one past the last goal.
+        goal = min(self.goal_index, len(self.goal_thresh) - 1)
+        return np.linalg.norm(np.asarray(self.body_ref[:3]) - position) < self.goal_thresh[goal]
 
     def task_cost(self, states, actions):
         """Interpret rollout state layout and evaluate the task objective."""

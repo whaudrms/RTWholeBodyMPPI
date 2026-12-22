@@ -1,4 +1,4 @@
-"""Run gait-based locomotion tasks with Go1 and Go2."""
+"""Run the gait-based locomotion and box pushing tasks with Go1 and Go2."""
 import argparse
 from pathlib import Path
 import sys
@@ -8,20 +8,22 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from whole_body_mppi.interface.simulator import Simulator
 from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
+from whole_body_mppi.control.controllers.mppi_locomanipulation import MPPI_box_push
 from whole_body_mppi.control.controllers.base_controller import PACKAGE_ROOT
-from whole_body_mppi.utils.tasks import TASKS, get_task
-from whole_body_mppi.control.robots import flat_ground_tasks, resolve_task_paths
+from whole_body_mppi.utils.tasks import get_task
+from whole_body_mppi.control.robots import resolve_task_paths
 from whole_body_mppi.control.solvers.options import add_mppi_mode_arguments, apply_mppi_mode
 
 VALID_TASKS = ['stairs', 'stand', 'walk_octagon', 'walk_straight', 'big_box',
-               'walk_octagon_hw', 'walk_straight_hw', 'stand_hw', 'climb_box_hw']
+               'walk_octagon_hw', 'walk_straight_hw', 'stand_hw', 'climb_box_hw', 'push_box']
+BOX_TASKS = ['push_box']
 
 
 def main(task, mppi_mode=None, robot='go1', *, headless=False, steps=2000, plot=True, initial_key='home'):
     """steps counts 10 ms control periods for either robot."""
     task_data = get_task(task)
     _, sim_path = resolve_task_paths(task, task_data, robot)
-    agent = MPPI(task=task, robot=robot)
+    agent = (MPPI_box_push if task in BOX_TASKS else MPPI)(task=task, robot=robot)
     try:
         apply_mppi_mode(agent, mppi_mode)
         simulator = Simulator(
@@ -30,8 +32,9 @@ def main(task, mppi_mode=None, robot='go1', *, headless=False, steps=2000, plot=
             model_path=PACKAGE_ROOT / sim_path, ctrl_rate=100,
             robot=robot, initial_key=initial_key)
         simulator.run()
+        base = simulator.data.qpos[agent.base_qpos_start:][:3]
         print(f'robot={robot}, mode={agent.mppi_mode or "configured"}, '
-              f't={simulator.data.time:.2f}s, base={simulator.data.qpos[:3]}, '
+              f't={simulator.data.time:.2f}s, base={base}, '
               f'goal={agent.goal_index}, warnings={simulator.data.warning.number.sum()}')
         if plot:
             simulator.plot_trajectory()
@@ -43,7 +46,7 @@ def main(task, mppi_mode=None, robot='go1', *, headless=False, steps=2000, plot=
 def parse_args():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--robot', choices=('go1', 'go2'), default='go1',
-                        help='go2: Unitree Go2, flat-ground locomotion tasks only.')
+                        help='Robot model (default: go1).')
     parser.add_argument('--task', required=True, choices=VALID_TASKS)
     parser.add_argument('--headless', action='store_true', help='Disable the viewer and the trajectory plots.')
     parser.add_argument('--no-plot', action='store_true', help='Disable the trajectory plots and the cost log.')
@@ -52,8 +55,6 @@ def parse_args():
     parser.add_argument('--steps', type=int, default=2000, help='Number of 10 ms control periods (default: 2000).')
     add_mppi_mode_arguments(parser)
     args = parser.parse_args()
-    if args.robot == 'go2' and args.task not in flat_ground_tasks(TASKS):
-        parser.error(f'{args.task} is not available for go2; choose from {flat_ground_tasks(TASKS)}')
     if args.steps < 1:
         parser.error('--steps must be positive')
     return args
