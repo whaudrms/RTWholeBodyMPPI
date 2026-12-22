@@ -50,14 +50,14 @@ iteration the solver skips elite adaptation and performs final MPPI weighting.
 
 The total rollout budget is `n_samples`, matching every solver here and
 the study repository. It is split across iterations, e.g. 10/3 uses [4, 3, 3].
-Require `n_samples >= 2 * n_iterations`. Final weights use `exp(-(cost-min_cost)/temperature)`, matching the
+Require `n_samples >= 2 * n_iterations`. Final weights use `exp(-(cost-min_cost)/lambda)`, matching the
 study MPOPI weighting rather than MPPI/DIAL min-max normalization or CMA
-standard-deviation normalization. The temperature is in cost units: with
+standard-deviation normalization. This lambda is in cost units: with
 `lambda` (0.1) against costs that differ by hundreds to thousands, the final
 batch collapsed onto its single best candidate. The task YAMLs set
-`mpopi: temperature` to `lambda` x the typical final-batch cost range
+`mpopi: lambda` to the top-level `lambda` x the typical final-batch cost range
 (150 for walking, up to 1500 for big_box), which gives an effective sample
-size of about 2 to 3 of 10, as in DIAL. Unset, it falls back to `lambda`.
+size of about 2 to 3 of 10, as in DIAL. Unset, it falls back to the top-level `lambda`.
 
 Diagnostics on the solver/controller:
 

@@ -4,26 +4,27 @@ The CMA Evolution Strategy: A Tutorial
 https://arxiv.org/pdf/1604.00772
 
 Sampling : warm start + N(0, covariance) at the knots (cubic) or every step (normal)
-Weights  : exp(-(c - c_min) / (temperature * std(c))), optionally over the elites only;
-           temperature: `cma_mppi: temperature` or, unset, lambda
+Weights  : exp(-(c - c_min) / (lambda * std(c))), optionally over the elites only;
+           lambda: `cma_mppi: lambda` or, unset, the top-level lambda
 Update   : weighted mean; covariance <- (1 - rate) * covariance + rate * weighted variance
 Keeps    : the warm-start plan and the covariance, shifted by one control step
 Budget   : n_samples split over n_iterations
 """
 import numpy as np
 from whole_body_mppi.control.solvers.common import (
-    best_indices, check_temperature, exp_weights, finite_costs, knot_indices,
-    knots_to_actions, rollout_batches, rollout_costs, solver_temperature)
+    best_indices, check_lambda, exp_weights, finite_costs, knot_indices,
+    knots_to_actions, rollout_batches, rollout_costs, solver_lambda)
 
 NAME = 'cma-mppi'
 HELP = 'Use adaptive diagonal covariance MPPI.'
-DEFAULTS = dict(covariance_learning_rate=0.5, sigma_min=0.05, sigma_max=3.0,
-                elite_ratio=0.0, reward_normalization=True, temperature=None)
+DEFAULTS = {'covariance_learning_rate': 0.5, 'sigma_min': 0.05, 'sigma_max': 3.0,
+            'elite_ratio': 0.0, 'reward_normalization': True,
+            'lambda': None}  # None: the top-level lambda
 
 
 def setup(agent, params):
     """YAML section `cma_mppi:` overrides DEFAULTS."""
-    agent.cma_params = {**DEFAULTS, **params.get('cma_mppi', {})}
+    agent.cma_params = {**DEFAULTS, **(params.get('cma_mppi') or {})}
     c = agent.cma_params
     if (not np.isfinite([c['covariance_learning_rate'], c['sigma_min'],
                          c['sigma_max'], c['elite_ratio']]).all()
@@ -31,7 +32,7 @@ def setup(agent, params):
             or not 0 < c['sigma_min'] <= c['sigma_max']
             or not 0 <= c['elite_ratio'] <= 1):
         raise ValueError('Invalid CMA-MPPI covariance or elite parameters')
-    check_temperature(c, 'CMA-MPPI')
+    check_lambda(c, 'CMA-MPPI')
 
 
 def reset(agent):
@@ -42,7 +43,7 @@ def reset(agent):
 def optimize(agent, obs, evaluate_cost):
     indices = knot_indices(agent, 'CMA')
     p = agent.cma_params
-    temperature = solver_temperature(agent, p)
+    lambda_ = solver_lambda(agent, p)
     rate, lower, upper = p['covariance_learning_rate'], p['sigma_min'], p['sigma_max']
     base = np.broadcast_to(np.clip(agent.noise_sigma, lower, upper)**2,
                            (len(indices), agent.act_dim)).copy()
@@ -64,7 +65,7 @@ def optimize(agent, obs, evaluate_cost):
             elites = best_indices(costs, finite, max(1, int(count * p['elite_ratio'])))
             finite = np.zeros(count, dtype=bool)
             finite[elites] = True
-        agent.exp_weights = exp_weights(costs, temperature * scale, finite)
+        agent.exp_weights = exp_weights(costs, lambda_ * scale, finite)
         agent.trajectory = np.clip(np.einsum('n,nhj->hj', agent.exp_weights, actions),
                                    agent.act_min, agent.act_max)
         mean = agent.trajectory[indices]

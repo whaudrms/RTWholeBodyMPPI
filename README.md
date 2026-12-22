@@ -281,7 +281,10 @@ These configuration files include:
 
 #### **Temperature (`lambda`)**
 - Governs the balance between exploration and exploitation in MPPI.
-- MPPI/DIAL divide cost differences by the batch cost range, so `lambda` does not depend on the cost scale. CMA-MPPI (cost std) and MPOPI (raw costs) take their own `temperature` from the `cma_mppi:` / `mpopi:` sections, set per task to `lambda` x the typical cost spread; MBD uses `lambda` unless `mbd: temperature` is set.
+- MPPI/DIAL divide cost differences by the batch cost range, so `lambda` does not depend on the cost scale. CMA-MPPI (cost std) and MPOPI (raw costs) take their own `lambda` from the `cma_mppi:` / `mpopi:` sections, set per task to the top-level `lambda` x the typical cost spread; `mbd: lambda` is kept equal to the top-level value (a cost-scaled value lowered the body in walk tests).
+
+#### **Solver sections**
+- Top-level keys (`n_samples`, `n_iterations`, `lambda`, `horizon`, ...) are shared by every solver. Each solver's own settings sit in its section: `dial_mpc:` (`beta_iteration`, `beta_horizon`), `cma_mppi:`, `mpopi:`, `mbd:` (unset keys keep the defaults in `control/solvers/<solver>.py`).
 
 To adjust these settings, simply edit the relevant YAML file (e.g., `config.yaml`) and rerun your task.
 

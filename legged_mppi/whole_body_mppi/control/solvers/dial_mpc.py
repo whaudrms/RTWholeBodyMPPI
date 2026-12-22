@@ -4,7 +4,7 @@ Full-Order Sampling-Based MPC for Torque-Level Locomotion Control via Diffusion-
 https://arxiv.org/pdf/2409.15610
 
 Sampling : warm start + N(0, (noise_sigma * scale)^2); scale shrinks with each iteration
-           and towards the start of the horizon (beta_iteration, beta_horizon)
+           and towards the start of the horizon (`dial_mpc:` beta_iteration, beta_horizon)
 Weights  : as MPPI, per iteration
 Update   : weighted mean; the next iteration samples around it
 Keeps    : the warm-start plan only
@@ -15,14 +15,19 @@ from whole_body_mppi.control.solvers.mppi import iterate
 
 NAME = 'dial-mpc'
 HELP = 'Use configured iterations and covariance annealing.'
+DEFAULTS = dict(beta_iteration=np.inf, beta_horizon=np.inf)  # inf: no annealing
 
 
 def setup(agent, params):
-    """Annealing rates from the YAML; inf switches the corresponding term off."""
-    agent.beta_iteration = float(params.get('beta_iteration', np.inf))
-    agent.beta_horizon = float(params.get('beta_horizon', np.inf))
+    """YAML section `dial_mpc:` overrides DEFAULTS."""
+    moved = [key for key in DEFAULTS if key in params]
+    if moved:
+        raise ValueError(f'Move {", ".join(moved)} into the dial_mpc: section of the task YAML')
+    agent.dial_params = {**DEFAULTS, **(params.get('dial_mpc') or {})}
+    agent.beta_iteration = float(agent.dial_params['beta_iteration'])
+    agent.beta_horizon = float(agent.dial_params['beta_horizon'])
     if not agent.beta_iteration > 0 or not agent.beta_horizon > 0:
-        raise ValueError('Invalid MPPI iteration or annealing parameters')
+        raise ValueError('Invalid DIAL-MPC annealing parameters')
 
 
 def annealed_noise(agent, size, iteration):

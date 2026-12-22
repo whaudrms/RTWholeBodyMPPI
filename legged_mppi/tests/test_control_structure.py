@@ -8,7 +8,7 @@ import argparse
 
 from whole_body_mppi.control.solvers import DEFAULT_MODE, SOLVERS
 from whole_body_mppi.control.solvers.base import MPPISolver
-from whole_body_mppi.control.solvers.common import solver_temperature
+from whole_body_mppi.control.solvers.common import solver_lambda
 from whole_body_mppi.control.solvers.options import add_mppi_mode_arguments, apply_mppi_mode
 from whole_body_mppi.control.controllers.base_controller import BASE_DIR, PACKAGE_ROOT
 from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
@@ -62,7 +62,7 @@ class ControlStructureTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             apply_mppi_mode(MPPISolver.__new__(MPPISolver), 'unknown')
 
-    def test_solver_temperature(self):
+    def test_solver_lambda(self):
         model = mujoco.MjModel.from_xml_string('''
             <mujoco><worldbody><body><joint name="slide" type="slide"/>
             <geom type="sphere" size="0.1" mass="1"/></body></worldbody>
@@ -75,21 +75,45 @@ class ControlStructureTests(unittest.TestCase):
             with self.subTest(solver=mode):
                 for value in (-1.0, 0.0, np.inf, np.nan):
                     with self.assertRaises(ValueError):
-                        MPPISolver(model, {**base, section: {'temperature': value}},
+                        MPPISolver(model, {**base, section: {'lambda': value}},
                                    initial_action=[0.], action_min=[-1.], action_max=[1.])
                 # Unset falls back to lambda; set replaces it in that solver only.
-                for temperature, expected in ((None, 0.1), (25.0, 25.0)):
-                    params = dict(base) if temperature is None else {**base, section: {'temperature': temperature}}
+                for section_lambda, expected in ((None, 0.1), (25.0, 25.0)):
+                    params = dict(base) if section_lambda is None else {**base, section: {'lambda': section_lambda}}
                     solver = MPPISolver(model, params, initial_action=[0.],
                                         action_min=[-1.], action_max=[1.])
                     try:
                         apply_mppi_mode(solver, mode)
-                        self.assertEqual(solver_temperature(solver, getattr(solver, attr)), expected)
+                        self.assertEqual(solver_lambda(solver, getattr(solver, attr)), expected)
                         self.assertEqual(solver.temperature, 0.1)
                         plan = solver.optimize_actions(np.zeros(2), lambda a: np.sum(a**2, axis=(1, 2)))
                         self.assertTrue(np.isfinite(plan).all())
                     finally:
                         solver.shutdown()
+
+    def test_solver_sections(self):
+        model = mujoco.MjModel.from_xml_string('''
+            <mujoco><worldbody><body><joint name="slide" type="slide"/>
+            <geom type="sphere" size="0.1" mass="1"/></body></worldbody>
+            <actuator><motor joint="slide"/></actuator></mujoco>''')
+        base = dict(dt=0.01, horizon=5, n_samples=6, n_iterations=2, noise_sigma=[0.1],
+                    n_workers=1, sample_type='normal', n_knots=3, seed=42, **{'lambda': 0.1})
+        make = lambda params: MPPISolver(model, params, initial_action=[0.],
+                                         action_min=[-1.], action_max=[1.])
+        # DIAL annealing lives in dial_mpc:; a missing key means no annealing (inf).
+        solver = make({**base, 'dial_mpc': {'beta_iteration': 0.4}, 'mbd': None})
+        try:
+            self.assertEqual((solver.beta_iteration, solver.beta_horizon), (0.4, np.inf))
+            apply_mppi_mode(solver, 'mppi')
+            self.assertEqual(solver.beta_iteration, np.inf)
+            apply_mppi_mode(solver, 'dial-mpc')
+            self.assertEqual((solver.n_iterations, solver.beta_iteration), (2, 0.4))
+        finally:
+            solver.shutdown()
+        for params in ({**base, 'beta_iteration': 0.5},           # old top-level layout
+                       {**base, 'dial_mpc': {'beta_horizon': 0.}}):
+            with self.subTest(params=params), self.assertRaises(ValueError):
+                make(params)
 
     def test_registry_resources_resolve(self):
         for task, params in TASKS.items():

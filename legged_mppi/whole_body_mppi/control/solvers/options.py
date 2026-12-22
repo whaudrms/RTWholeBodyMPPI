@@ -14,11 +14,12 @@ def apply_mppi_mode(agent, mode):
     if mode is not None and mode not in SOLVERS:
         raise ValueError(f'Unknown MPPI mode: {mode}')
     agent.mppi_mode = mode
-    # Restore YAML settings when changing modes on an existing controller.
+    # Restore YAML settings (top level and dial_mpc:) when changing modes on an existing controller.
     params = getattr(agent, 'params', {})
     agent.n_iterations = params.get('n_iterations', agent.n_iterations)
-    agent.beta_iteration = float(params.get('beta_iteration', agent.beta_iteration))
-    agent.beta_horizon = float(params.get('beta_horizon', agent.beta_horizon))
+    dial = getattr(agent, 'dial_params', {})
+    agent.beta_iteration = float(dial.get('beta_iteration', agent.beta_iteration))
+    agent.beta_horizon = float(dial.get('beta_horizon', agent.beta_horizon))
     configure = getattr(SOLVERS.get(mode), 'configure', None)
     if configure is not None:
         configure(agent)

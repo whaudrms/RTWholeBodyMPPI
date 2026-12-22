@@ -68,16 +68,16 @@ def positive_sigma(agent, label):
 
 # Weights ----------------------------------------------------------------------
 
-def solver_temperature(agent, params):
-    """The solver's own `temperature` (its YAML section) or, unset, the shared lambda."""
-    value = params.get('temperature')
+def solver_lambda(agent, params):
+    """The solver's own `lambda` (its YAML section) or, unset, the top-level lambda."""
+    value = params.get('lambda')
     return agent.temperature if value is None else value
 
 
-def check_temperature(params, label):
-    value = params.get('temperature')
+def check_lambda(params, label):
+    value = params.get('lambda')
     if value is not None and not (np.isfinite(value) and value > 0):
-        raise ValueError(f'{label} temperature must be positive and finite (or unset for lambda)')
+        raise ValueError(f'{label} lambda must be positive and finite (or unset for the top-level lambda)')
 
 
 def finite_costs(costs, label):
@@ -94,8 +94,8 @@ def best_indices(costs, mask, count):
     return candidates[np.argsort(costs[candidates], kind='stable')[:count]]
 
 
-def exp_weights(costs, temperature, mask):
-    """Normalized exp(-(c - c_min) / temperature) over mask, zero elsewhere."""
+def exp_weights(costs, lambda_, mask):
+    """Normalized exp(-(c - c_min) / lambda_) over mask, zero elsewhere."""
     weights = np.zeros(len(costs))
-    weights[mask] = np.exp(-(costs[mask] - costs[mask].min()) / temperature)
+    weights[mask] = np.exp(-(costs[mask] - costs[mask].min()) / lambda_)
     return weights / weights.sum()

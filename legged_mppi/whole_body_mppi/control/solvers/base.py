@@ -13,6 +13,7 @@ from whole_body_mppi.control.solvers.common import sample_counts
 class MPPISolver:
     def __init__(self, model, params, *, initial_action, action_min, action_max):
         self.model = model
+        self.params = params  # apply_mppi_mode restores YAML settings from it
         # Parameters shared by every solver
         self.temperature = params['lambda']
         self.horizon = params['horizon']

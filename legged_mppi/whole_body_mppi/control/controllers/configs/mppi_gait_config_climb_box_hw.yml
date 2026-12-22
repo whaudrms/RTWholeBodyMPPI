@@ -7,12 +7,22 @@
 dt: 0.01          # Time step size for simulation (in seconds).
 n_samples: 30     # Total trajectory samples per control update, split across iterations.
 n_iterations: 3  # Optimization passes per control update.
-beta_iteration: 0.5  # Covariance annealing across iterations.
-beta_horizon: 0.5    # Covariance annealing across horizon knots/steps.
 lambda: 0.13       # Temperature parameter for trajectory cost weighting.
 horizon: 40       # Prediction horizon (number of time steps).
 n_workers: 5      # Number of parallel workers for optimization.
 seed: 42          # Random seed for reproducibility.
+
+# Solver-specific parameters (the keys above are shared by every solver;
+# a section's lambda replaces the top-level lambda for that solver).
+dial_mpc:
+  beta_iteration: 0.5  # Covariance annealing across iterations.
+  beta_horizon: 0.5    # Covariance annealing across horizon knots/steps.
+cma_mppi:
+  lambda: 0.43    # x cost std (lambda 0.13 x typical batch range/std 3.3)
+mpopi:
+  lambda: 390     # cost units (lambda 0.13 x typical final-batch cost range)
+mbd:
+  lambda: 0.13    # cost units, = top-level lambda; cost-scaled would be ~3100 (lowered the body in walk tests)
 
 # ============================
 # Model Parameters for Contact Dynamics
@@ -105,16 +115,3 @@ R_diag:
   - 0.001 # Hip joint (RL)
   - 0.001 # Thigh joint (RL)
   - 0.001 # Calf joint (RL)
-
-# ============================
-# Solver-specific Parameters
-# ============================
-# Weight temperatures set so that lambda means the same as in MPPI/DIAL:
-# lambda x the typical cost spread each solver sees on this task.
-# An unset temperature falls back to lambda; other keys keep the solver DEFAULTS.
-cma_mppi:
-  temperature: 0.43    # x cost std (lambda 0.13 x typical batch range/std 3.3)
-mpopi:
-  temperature: 390     # cost units (lambda 0.13 x typical final-batch cost range)
-# mbd: temperature stays unset (lambda). A cost-scaled value lowered the body
-# further in 15 s Go1/Go2 walks, so it is not set here.
