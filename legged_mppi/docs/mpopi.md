@@ -12,7 +12,7 @@ The solver is `whole_body_mppi/control/solvers/mpopi.py`.
 
 ## Adaptation
 
-This ports the optimizer in `/home/tony/9_mppi_study/mppi/mpopi/controller.py`
+This ports the optimizer of a separate MPPI study repository (not part of this one)
 to the existing task cost callback. References, task costs, physics, gait
 advancement and action limits remain unchanged. No smoothing or control-noise
 cross cost from the study implementation is added.

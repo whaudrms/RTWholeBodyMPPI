@@ -8,11 +8,10 @@ The same `--mbd` option is available in both ROS controller scripts. It is
 mutually exclusive with the other solver flags. Implementation:
 `whole_body_mppi/control/solvers/mbd.py`.
 
-This ports the local study implementation at
-`/home/tony/9_mppi_study/mppi/mbd/controller.py` to the current rollout/cost
-interface and cubic knot representation. Task references, task costs, joint
-limits, gait advancement, and physics remain unchanged. No smoothing or
-control-noise costs are added.
+This ports the implementation of a separate MPPI study repository (not part
+of this one) to the current rollout/cost interface and cubic knot
+representation. Task references, task costs, joint limits, gait advancement,
+and physics remain unchanged. No smoothing or control-noise costs are added.
 
 ## Settings
 

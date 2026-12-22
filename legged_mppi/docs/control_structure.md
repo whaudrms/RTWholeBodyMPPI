@@ -37,7 +37,10 @@ relative to `control/controllers/`; model and simulation paths are relative to
 (`LocomotionCost`, `LocomanipulationCost`). The controller prepares the current
 references and implements `task_cost(states, actions)` for its state layout.
 `BaseMPPI.solve_task` calls the solver, advances the gait once, and commits the
-final plan once. Selected-plan evaluation uses ## Solver boundary
+final plan once. Selected-plan evaluation uses the same task-specific state
+layout as planning.
+
+## Solver boundary
 
 `MPPISolver` (`solvers/base.py`) receives an already configured MuJoCo model,
 solver parameters, action limits, and an initial action. It has no Go1 limits,
@@ -69,8 +72,6 @@ A new solver is one module plus one entry in `SOLVERS`.
 warm start by one step. CMA's covariance shift remains inside its update;
 reset and resize clear the adaptation state. `rollout_func` delegates batch
 integration to a separate `MujocoRollout` instance.
-
-egration to a separate `MujocoRollout` instance.
 
 ## Execution
 
