@@ -3,8 +3,9 @@ import unittest
 from types import SimpleNamespace
 import numpy as np
 
-from whole_body_mppi.control.solvers.mpopi import (
-    adapt_proposal, exponential_weights, normalized_rank_weights, optimize_mpopi_actions)
+from whole_body_mppi.control.solvers import mpopi
+from whole_body_mppi.control.solvers.common import exp_weights, finite_costs
+from whole_body_mppi.control.solvers.mpopi import adapt_proposal, normalized_rank_weights
 
 
 class MPOPITests(unittest.TestCase):
@@ -39,8 +40,8 @@ class MPOPITests(unittest.TestCase):
                 def cost(actions):
                     batches.append(actions.copy())
                     return costs[len(batches)-1]
-                result = optimize_mpopi_actions(solver, np.zeros(2), cost)
-                weights = exponential_weights(costs[-1], solver.temperature)
+                result = mpopi.optimize(solver, np.zeros(2), cost)
+                weights = exp_weights(costs[-1], solver.temperature, np.isfinite(costs[-1]))
                 np.testing.assert_allclose(result, np.einsum('n,nhj->hj', weights, batches[-1]))
                 indices = np.array([0, 2, 4]) if sampling == 'cubic' else np.arange(5)
                 # First sample is nominal; next proposal uses the best two samples.
@@ -54,25 +55,28 @@ class MPOPITests(unittest.TestCase):
                 self.assertTrue((values >= 1e-3 - 1e-12).all())
 
     def test_nonfinite_weights_and_zero_noise(self):
-        weights = exponential_weights(np.array([np.nan, 0., np.inf, 1.]), 0.1)
+        costs = np.array([np.nan, 0., np.inf, 1.])
+        weights = exp_weights(costs, 0.1, finite_costs(costs, 'MPOPI'))
         np.testing.assert_array_equal(weights[[0, 2]], 0.)
         self.assertAlmostEqual(weights.sum(), 1.)
         with self.assertRaises(FloatingPointError):
-            exponential_weights(np.full(4, np.inf), 0.1)
+            finite_costs(np.full(4, np.inf), 'MPOPI')
         solver = self.make_solver()
+        with self.assertRaises(FloatingPointError):
+            mpopi.optimize(solver, np.zeros(2), lambda actions: np.full(4, np.inf))
         solver.noise_sigma[0] = 0.
         with self.assertRaises(ValueError):
-            optimize_mpopi_actions(solver, np.zeros(2), lambda actions: np.zeros(4))
+            mpopi.optimize(solver, np.zeros(2), lambda actions: np.zeros(4))
 
     def test_single_iteration_and_partial_finite_elites(self):
         solver = self.make_solver()
         solver.n_iterations = 1
         solver.n_samples = 4
-        plan = optimize_mpopi_actions(solver, np.zeros(2), lambda actions: np.zeros(4))
+        plan = mpopi.optimize(solver, np.zeros(2), lambda actions: np.zeros(4))
         np.testing.assert_allclose(plan, solver.mpopi_final_actions.mean(axis=0))
         solver.n_iterations = 3
         solver.n_samples = 12
-        plan = optimize_mpopi_actions(solver, np.zeros(2),
+        plan = mpopi.optimize(solver, np.zeros(2),
                                      lambda actions: np.array([0., np.nan, np.inf, np.inf]))
         self.assertTrue(np.isfinite(plan).all())
         np.testing.assert_allclose(plan, solver.mpopi_final_actions[0])

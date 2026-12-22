@@ -25,13 +25,15 @@
 │       │   │   ├── locomotion.py
 │       │   │   └── locomanipulation.py
 │       │   ├── solvers
-│       │   │   ├── base.py               # Solver state and warm start
-│       │   │   ├── mppi.py               # Nominal / DIAL iterations
-│       │   │   ├── cma_mppi.py           # Diagonal covariance adaptation
-│       │   │   ├── mpopi.py              # Elite full-covariance adaptation
-│       │   │   ├── mbd.py                # Model-based diffusion
-│       │   │   ├── sampling.py           # Gaussian / cubic sampling
-│       │   │   └── options.py            # CLI mode selection
+│       │   │   ├── __init__.py           # SOLVERS registry (mode -> module)
+│       │   │   ├── base.py               # MPPISolver: shared state, warm start, dispatch
+│       │   │   ├── common.py             # Rollout budget, knots, weights
+│       │   │   ├── mppi.py               # --mppi: one batch, fixed noise
+│       │   │   ├── dial_mpc.py           # --dial-mpc (default): annealed iterations
+│       │   │   ├── cma_mppi.py           # --cma-mppi: diagonal covariance adaptation
+│       │   │   ├── mpopi.py              # --mpopi: elite full-covariance adaptation
+│       │   │   ├── mbd.py                # --mbd: model-based diffusion
+│       │   │   └── options.py            # CLI flags from SOLVERS
 │       │   ├── rollouts
 │       │   │   └── mujoco.py             # Parallel MuJoCo workers
 │       │   ├── gait_scheduler

@@ -3,7 +3,7 @@ import unittest
 import mujoco
 import numpy as np
 from whole_body_mppi.control.solvers.base import MPPISolver
-from whole_body_mppi.control.solvers.budget import sample_counts
+from whole_body_mppi.control.solvers.common import sample_counts
 from whole_body_mppi.control.solvers.options import apply_mppi_mode
 
 

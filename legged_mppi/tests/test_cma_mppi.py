@@ -2,7 +2,7 @@
 import unittest
 from types import SimpleNamespace
 import numpy as np
-from whole_body_mppi.control.solvers.cma_mppi import optimize_cma_actions
+from whole_body_mppi.control.solvers import cma_mppi
 
 
 class CMATests(unittest.TestCase):
@@ -25,7 +25,7 @@ class CMATests(unittest.TestCase):
                 def cost(actions):
                     candidates.append(actions.copy())
                     return np.zeros(4)  # equal weights, including zero cost span
-                result = optimize_cma_actions(agent, np.zeros(2), cost)
+                result = cma_mppi.optimize(agent, np.zeros(2), cost)
                 np.testing.assert_allclose(result, candidates[0].mean(axis=0))
                 indices = np.array([0, 2, 4]) if sampling == 'cubic' else np.arange(5)
                 variance = candidates[0][:, indices].var(axis=0)
@@ -37,12 +37,12 @@ class CMATests(unittest.TestCase):
 
     def test_nonfinite_candidates(self):
         agent = self.make_agent('normal')
-        result = optimize_cma_actions(agent, np.zeros(2), lambda a: np.array([0., np.inf, 1., np.nan]))
+        result = cma_mppi.optimize(agent, np.zeros(2), lambda a: np.array([0., np.inf, 1., np.nan]))
         self.assertTrue(np.isfinite(result).all())
         self.assertEqual(agent.exp_weights[1], 0.)
         self.assertEqual(agent.exp_weights[3], 0.)
         with self.assertRaises(FloatingPointError):
-            optimize_cma_actions(agent, np.zeros(2), lambda a: np.full(4, np.inf))
+            cma_mppi.optimize(agent, np.zeros(2), lambda a: np.full(4, np.inf))
 
 
 if __name__ == '__main__':

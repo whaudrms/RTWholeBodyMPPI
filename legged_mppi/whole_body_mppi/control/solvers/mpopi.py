@@ -1,29 +1,47 @@
-"""Elite proposal adaptation and final-cycle MPPI weighting.
-
-Port of the local study MPOPI optimizer to existing task costs and cubic knots.
-Covariance couples action axes at each knot/step, not different time points.
-n_samples is the shared total rollout budget across all iterations.
+"""MPOPI: elite proposal adaptation, then one MPPI-weighted batch.
 
 Control of Legged Robots using Model Predictive Optimized Path Integral
 https://arxiv.org/pdf/2508.11917
+
+Sampling : proposal + noise_sigma * N(0, covariance); the covariance couples the action
+           axes at each knot/step, not different time points; candidate 0 is the proposal
+Weights  : log-rank over the elites (adaptation), exp(-(c - c_min) / lambda) (final batch)
+Update   : earlier batches move the proposal and covariance towards the elites;
+           the plan is the weighted mean of the final batch alone
+Keeps    : the warm-start plan only (the covariance restarts from identity every cycle)
+Budget   : n_samples split over n_iterations
 """
 import numpy as np
-from scipy.interpolate import CubicSpline
-from whole_body_mppi.control.solvers.budget import rollout_batches
+from whole_body_mppi.control.solvers.common import (
+    best_indices, exp_weights, finite_costs, knot_indices, knots_to_actions,
+    positive_sigma, rollout_batches, rollout_costs)
+
+NAME = 'mpopi'
+HELP = 'Use elite full-covariance proposal adaptation and MPPI.'
+DEFAULTS = dict(elite_fraction=0.2, learning_rate=0.5, covariance_floor=1e-3)
+
+
+def setup(agent, params):
+    """YAML section `mpopi:` overrides DEFAULTS."""
+    agent.mpopi_params = {**DEFAULTS, **params.get('mpopi', {})}
+    p = agent.mpopi_params
+    if (not np.isfinite([p['elite_fraction'], p['learning_rate'], p['covariance_floor']]).all()
+            or not 0 < p['elite_fraction'] <= 1
+            or not 0 <= p['learning_rate'] <= 1
+            or not 0 < p['covariance_floor'] <= 1):
+        raise ValueError('Invalid MPOPI elite or covariance parameters')
+
+
+def reset(agent):
+    agent.mpopi_covariance_history = []
+    agent.mpopi_proposal_history = []
+    agent.mpopi_final_actions = None
+    agent.mpopi_final_costs = None
 
 
 def normalized_rank_weights(count):
     ranks = np.arange(1, count + 1, dtype=float)
     weights = np.log((count + 1) / ranks)
-    return weights / weights.sum()
-
-
-def exponential_weights(costs, temperature):
-    finite = np.isfinite(costs)
-    if not finite.any():
-        raise FloatingPointError('All MPOPI rollout costs are non-finite')
-    weights = np.zeros(len(costs))
-    weights[finite] = np.exp(-(costs[finite] - costs[finite].min()) / temperature)
     return weights / weights.sum()
 
 
@@ -40,58 +58,43 @@ def adapt_proposal(mean, covariance, elites, weights, rate, floor):
     return mean, updated
 
 
-def optimize_mpopi_actions(solver, obs, evaluate_cost):
-    if solver.sample_type == 'cubic':
-        indices = np.round(np.linspace(0, solver.horizon - 1, solver.n_knots)).astype(int)
-        if len(indices) < 2 or np.any(np.diff(indices) <= 0):
-            raise ValueError('MPOPI cubic sampling requires distinct knots within the horizon')
-    elif solver.sample_type == 'normal':
-        indices = np.arange(solver.horizon)
-    else:
-        raise ValueError(f'Unsupported MPOPI sample type: {solver.sample_type}')
-    sigma = np.asarray(solver.noise_sigma)
-    if sigma.shape != (solver.act_dim,) or not np.all(np.isfinite(sigma) & (sigma > 0)):
-        raise ValueError('MPOPI requires positive finite noise_sigma per action axis')
-    if solver.n_samples < 2:
+def optimize(agent, obs, evaluate_cost):
+    indices = knot_indices(agent, 'MPOPI')
+    sigma = positive_sigma(agent, 'MPOPI')
+    if agent.n_samples < 2:
         raise ValueError('MPOPI requires at least two samples per iteration')
-    p = solver.mpopi_params
-    proposal = solver.trajectory[indices].copy()
+    p = agent.mpopi_params
+    proposal = agent.trajectory[indices].copy()
     # Reinitialize at every MPC cycle, unlike persistent CMA covariance.
-    covariance = np.broadcast_to(np.eye(solver.act_dim),
-                                  (len(indices), solver.act_dim, solver.act_dim)).copy()
-    solver.iteration_best_costs = []
-    solver.mpopi_covariance_history = []
-    solver.mpopi_proposal_history = []
-    for iteration, (count, initial_state) in enumerate(rollout_batches(solver, obs)):
-        solver.mpopi_covariance_history.append(covariance.copy())
-        solver.mpopi_proposal_history.append(proposal.copy())
-        gaussian = solver.random_generator.normal(
-            size=(count, len(indices), solver.act_dim))
+    covariance = np.broadcast_to(np.eye(agent.act_dim),
+                                  (len(indices), agent.act_dim, agent.act_dim)).copy()
+    agent.iteration_best_costs = []
+    agent.mpopi_covariance_history = []
+    agent.mpopi_proposal_history = []
+    for iteration, (count, initial_state) in enumerate(rollout_batches(agent, obs)):
+        agent.mpopi_covariance_history.append(covariance.copy())
+        agent.mpopi_proposal_history.append(proposal.copy())
+        gaussian = agent.random_generator.normal(
+            size=(count, len(indices), agent.act_dim))
         noise = np.einsum('kuv,nkv->nku', np.linalg.cholesky(covariance), gaussian) * sigma
         noise[0] = 0.0  # Include the current proposal as the nominal candidate.
-        knots = np.clip(proposal + noise, solver.act_min, solver.act_max)
-        if solver.sample_type == 'cubic':
-            actions = CubicSpline(indices, knots, axis=1)(np.arange(solver.horizon))
-            actions = np.clip(actions, solver.act_min, solver.act_max)
-        else:
-            actions = knots
-        solver.rollout_func(solver.state_rollouts, actions, initial_state,
-                            num_workers=solver.num_workers, nstep=solver.horizon)
-        costs = np.asarray(evaluate_cost(actions))
-        weights = exponential_weights(costs, solver.temperature)
-        finite = np.flatnonzero(np.isfinite(costs))
-        solver.iteration_best_costs.append(float(costs[finite].min()))
-        if iteration < solver.n_iterations - 1:
+        knots = np.clip(proposal + noise, agent.act_min, agent.act_max)
+        actions = knots_to_actions(agent, indices, knots)
+        costs = rollout_costs(agent, actions, initial_state, evaluate_cost)
+        finite = finite_costs(costs, 'MPOPI')
+        weights = exp_weights(costs, agent.temperature, finite)
+        agent.iteration_best_costs.append(float(costs[finite].min()))
+        if iteration < agent.n_iterations - 1:
             elite_count = max(1, int(np.ceil(p['elite_fraction'] * count)))
-            elites = finite[np.argsort(costs[finite], kind='stable')[:elite_count]]
+            elites = best_indices(costs, finite, elite_count)
             proposal, covariance = adapt_proposal(
                 proposal / sigma, covariance, actions[elites][:, indices] / sigma,
                 normalized_rank_weights(len(elites)), p['learning_rate'], p['covariance_floor'])
-            proposal = np.clip(proposal * sigma, solver.act_min, solver.act_max)
+            proposal = np.clip(proposal * sigma, agent.act_min, agent.act_max)
     # Earlier cycles only adapt the proposal; output uses the final cycle alone.
-    solver.exp_weights = weights
-    solver.mpopi_final_actions = actions.copy()
-    solver.mpopi_final_costs = costs.copy()
-    solver.trajectory = np.clip(np.einsum('n,nhj->hj', weights, actions),
-                                solver.act_min, solver.act_max)
-    return solver.trajectory
+    agent.exp_weights = weights
+    agent.mpopi_final_actions = actions.copy()
+    agent.mpopi_final_costs = costs.copy()
+    agent.trajectory = np.clip(np.einsum('n,nhj->hj', weights, actions),
+                               agent.act_min, agent.act_max)
+    return agent.trajectory

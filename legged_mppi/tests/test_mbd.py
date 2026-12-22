@@ -5,8 +5,9 @@ from types import SimpleNamespace
 import numpy as np
 from scipy.interpolate import CubicSpline
 
+from whole_body_mppi.control.solvers import mbd
 from whole_body_mppi.control.solvers.mbd import (
-    diffusion_schedule, forward_process, estimate_score, reverse_step, optimize_mbd_actions)
+    diffusion_schedule, forward_process, estimate_score, reverse_step)
 
 
 class MBDTests(unittest.TestCase):
@@ -48,7 +49,7 @@ class MBDTests(unittest.TestCase):
                     def cost(actions):
                         batches.append(actions.copy())
                         return np.sum(actions**2, axis=(1, 2))
-                    plan = optimize_mbd_actions(solver, np.zeros(2), cost)
+                    plan = mbd.optimize(solver, np.zeros(2), cost)
                     points = 3 if sampling == 'cubic' else 5
                     self.assertEqual(solver.mbd_forward_trace.shape, (iterations+1, points, 2))
                     self.assertEqual(solver.mbd_backward_trace.shape, (iterations+1, points, 2))
@@ -64,7 +65,7 @@ class MBDTests(unittest.TestCase):
                         self.assertTrue((actions <= solver.act_max).all())
                     # The exact same seed and warm start reproduce the plan.
                     twin = self.make_solver(sampling, iterations)
-                    twin_plan = optimize_mbd_actions(twin, np.zeros(2), lambda a: np.sum(a**2, axis=(1, 2)))
+                    twin_plan = mbd.optimize(twin, np.zeros(2), lambda a: np.sum(a**2, axis=(1, 2)))
                     np.testing.assert_array_equal(twin_plan, plan)
 
     def test_invalid_parameters_and_candidates(self):
@@ -72,15 +73,15 @@ class MBDTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 diffusion_schedule(3, first, last)
         solver = self.make_solver()
-        plan = optimize_mbd_actions(solver, np.zeros(2),
+        plan = mbd.optimize(solver, np.zeros(2),
                                    lambda a: np.array([0., np.nan, np.inf, np.inf, np.inf, np.inf]))
         self.assertTrue(np.isfinite(plan).all())
         np.testing.assert_array_equal(solver.exp_weights[1:], 0.)
         with self.assertRaises(FloatingPointError):
-            optimize_mbd_actions(solver, np.zeros(2), lambda a: np.full(6, np.inf))
+            mbd.optimize(solver, np.zeros(2), lambda a: np.full(6, np.inf))
         solver.noise_sigma[0] = 0.
         with self.assertRaises(ValueError):
-            optimize_mbd_actions(solver, np.zeros(2), lambda a: np.zeros(6))
+            mbd.optimize(solver, np.zeros(2), lambda a: np.zeros(6))
 
 
 if __name__ == '__main__':

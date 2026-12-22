@@ -7,7 +7,7 @@ All paths below are relative to `legged_mppi/whole_body_mppi/control/`.
 | `controllers/` | Task controllers (`MPPI`, `MPPI_box_push`, base `BaseMPPI`): goal transitions, body/joint references, robot setup and state layouts |
 | `controllers/configs/` | Task YAML settings (weights and solver parameters) |
 | `costs/` | Locomotion and locomanipulation cost calculations and quaternion errors |
-| `solvers/` | MPPI/DIAL/CMA/MPOPI/MBD optimization, Gaussian/cubic sampling, covariance and warm-start state |
+| `solvers/` | One module per optimization method (MPPI, DIAL-MPC, CMA-MPPI, MPOPI, MBD), shared solver state and warm start, rollout budget, knots and weights |
 | `rollouts/` | MuJoCo batch integration and worker pool lifecycle |
 | `gait_scheduler/` | Gait scheduling and gait assets |
 | `robots.py` | Per-robot (Go1, Go2) joint limits, PD gains and flat-ground scenes |
@@ -37,23 +37,40 @@ relative to `control/controllers/`; model and simulation paths are relative to
 (`LocomotionCost`, `LocomanipulationCost`). The controller prepares the current
 references and implements `task_cost(states, actions)` for its state layout.
 `BaseMPPI.solve_task` calls the solver, advances the gait once, and commits the
-final plan once. Selected-plan evaluation uses the same task-specific state
-layout as planning.
+final plan once. Selected-plan evaluation uses ## Solver boundary
 
-## Solver boundary
+`MPPISolver` (`solvers/base.py`) receives an already configured MuJoCo model,
+solver parameters, action limits, and an initial action. It has no Go1 limits,
+gait files, task registry, or reference/cost generation. It owns the state all
+methods share (warm-start plan, rollout buffers, random generator), and
+`optimize_actions(obs, evaluate_cost)` runs the solver module selected by
+`mppi_mode` (no mode: DIAL-MPC with the YAML settings). The callback receives
+candidate actions and can use `solver.state_rollouts`.
 
-`MPPISolver` receives an already configured MuJoCo model, solver parameters,
-action limits, and an initial action. It has no Go1 limits, gait files, task
-registry, or reference/cost generation. `optimize_actions(obs, evaluate_cost)`
-accepts an objective callback and dispatches to `solvers/mppi.py` or
-`solvers/cma_mppi.py`, `solvers/mpopi.py`, or `solvers/mbd.py`. The callback receives candidate actions and can use
-`solver.state_rollouts`. Nominal and DIAL share the iterative update with
-mode-specific noise parameters. CMA uses its adaptive covariance update.
+| Mode | Module | Method |
+| --- | --- | --- |
+| `--mppi` | `solvers/mppi.py` | One batch with fixed Gaussian noise (RT-MPPI) |
+| `--dial-mpc` (default) | `solvers/dial_mpc.py` | Iterative MPPI with annealed noise |
+| `--cma-mppi` | `solvers/cma_mppi.py` | Learned diagonal covariance, kept across cycles |
+| `--mpopi` | `solvers/mpopi.py` | Elite full-covariance proposal, then one MPPI batch |
+| `--mbd` | `solvers/mbd.py` | Model-based diffusion with a Monte Carlo score |
+
+Every solver module has the same layout: `NAME` and `HELP` (its CLI flag),
+optional `setup(agent, params)` (its YAML section and validation),
+`reset(agent)` (its adaptation state and diagnostics) and `configure(agent)`
+(overrides when its mode is selected), and `optimize(agent, obs, evaluate_cost)`.
+The modules are registered in `SOLVERS` (`solvers/__init__.py`), and
+`solvers/options.py` builds the CLI flags from it. The rollout budget,
+knot/spline handling and cost weights the modules share live in
+`solvers/common.py`. DIAL-MPC reuses the MPPI update with its annealed noise.
+A new solver is one module plus one entry in `SOLVERS`.
 
 `commit_plan(actions)` stores the selected trajectory and shifts the mean
 warm start by one step. CMA's covariance shift remains inside its update;
 reset and resize clear the adaptation state. `rollout_func` delegates batch
 integration to a separate `MujocoRollout` instance.
+
+egration to a separate `MujocoRollout` instance.
 
 ## Execution
 
@@ -74,7 +91,7 @@ Model-based diffusion is described in [mbd.md](mbd.md).
 ## Shared rollout budget
 
 `n_samples` is the total number of candidate trajectories per control update
-for MPPI, DIAL, CMA-MPPI, MPOPI and MBD. `solvers/budget.py` partitions it
+for MPPI, DIAL, CMA-MPPI, MPOPI and MBD. `sample_counts` in `solvers/common.py` partitions it
 across iterations: 10/3 -> [4, 3, 3], 30/3 -> [10, 10, 10]. MPPI uses one
 iteration and the full budget. Require at least two candidates per iteration.
 The task cost sees only the active rollout buffer at each iteration.

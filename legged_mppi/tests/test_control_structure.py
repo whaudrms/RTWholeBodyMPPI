@@ -4,8 +4,11 @@ import unittest
 import mujoco
 import numpy as np
 
+import argparse
+
+from whole_body_mppi.control.solvers import DEFAULT_MODE, SOLVERS
 from whole_body_mppi.control.solvers.base import MPPISolver
-from whole_body_mppi.control.solvers.options import apply_mppi_mode
+from whole_body_mppi.control.solvers.options import add_mppi_mode_arguments, apply_mppi_mode
 from whole_body_mppi.control.controllers.base_controller import BASE_DIR, PACKAGE_ROOT
 from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
 from whole_body_mppi.control.controllers.mppi_locomanipulation import MPPI_box_push
@@ -42,6 +45,21 @@ class ControlStructureTests(unittest.TestCase):
                     self.assertIsNone(solver.mbd_forward_trace)
                 finally:
                     solver.shutdown()
+
+    def test_solver_registry(self):
+        self.assertEqual(list(SOLVERS), ['mppi', 'dial-mpc', 'cma-mppi', 'mpopi', 'mbd'])
+        self.assertEqual(DEFAULT_MODE, 'dial-mpc')
+        parser = argparse.ArgumentParser()
+        add_mppi_mode_arguments(parser)
+        for name, module in SOLVERS.items():
+            with self.subTest(solver=name):
+                self.assertEqual(module.NAME, name)
+                self.assertTrue(module.HELP)
+                self.assertTrue(callable(module.optimize))
+                self.assertEqual(parser.parse_args([f'--{name}']).mppi_mode, name)
+        self.assertIsNone(parser.parse_args([]).mppi_mode)
+        with self.assertRaises(ValueError):
+            apply_mppi_mode(MPPISolver.__new__(MPPISolver), 'unknown')
 
     def test_registry_resources_resolve(self):
         for task, params in TASKS.items():

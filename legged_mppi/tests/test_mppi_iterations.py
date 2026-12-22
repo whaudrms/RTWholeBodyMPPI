@@ -13,6 +13,7 @@ from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
 from whole_body_mppi.control.controllers.mppi_locomanipulation import MPPI_box_push
 
 
+from whole_body_mppi.control.solvers.dial_mpc import annealed_noise
 from whole_body_mppi.control.solvers.options import (
     add_mppi_mode_arguments, apply_mppi_mode)
 
@@ -80,9 +81,9 @@ class IterationTests(unittest.TestCase):
                         self.assertIsNone(agent.cma_covariance)
                     # Identical draws expose the exact iteration covariance factor.
                     agent.random_generator = np.random.default_rng(42)
-                    first = agent.generate_noise((2, 4, 12), 0)
+                    first = annealed_noise(agent, (2, 4, 12), 0)
                     agent.random_generator = np.random.default_rng(42)
-                    second = agent.generate_noise((2, 4, 12), 1)
+                    second = annealed_noise(agent, (2, 4, 12), 1)
                     np.testing.assert_allclose(second, first * np.exp(-0.5 / (0.5 * 3)))
                 finally:
                     agent.shutdown()

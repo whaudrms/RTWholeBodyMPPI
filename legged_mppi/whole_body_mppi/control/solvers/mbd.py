@@ -1,14 +1,40 @@
-"""Model-based diffusion in bounded action/knot space using existing task costs.
-
-Finite forward diffusion of the warm start is followed by deterministic
-Monte Carlo score ascent. n_samples is the total rollout budget.
+"""MBD: model-based diffusion over the warm-start knots, in noise_sigma units.
 
 Model-Based Diffusion for Trajectory Optimization
 https://arxiv.org/pdf/2407.01573
+
+Sampling : stage i draws latent / sqrt(abar_i) + sqrt(1/abar_i - 1) * N(0, 1);
+           candidate 0 is the stage proposal
+Weights  : exp(-(c - c_min) / lambda)
+Update   : Monte Carlo score from the weighted candidates, one reverse diffusion step
+Keeps    : the warm-start plan only (the forward diffusion restarts every cycle)
+Budget   : n_samples split over the reverse stages (n_iterations)
 """
 import numpy as np
-from scipy.interpolate import CubicSpline
-from whole_body_mppi.control.solvers.budget import rollout_batches
+from whole_body_mppi.control.solvers.common import (
+    exp_weights, finite_costs, knot_indices, knots_to_actions, positive_sigma,
+    rollout_batches, rollout_costs)
+
+NAME = 'mbd'
+HELP = 'Use model-based diffusion and Monte Carlo score ascent.'
+DEFAULTS = dict(alpha_bar_first=0.98, alpha_bar_last=0.2)
+
+
+def setup(agent, params):
+    """YAML section `mbd:` overrides DEFAULTS."""
+    agent.mbd_params = {**DEFAULTS, **params.get('mbd', {})}
+    diffusion_schedule(agent.n_iterations, agent.mbd_params['alpha_bar_first'],
+                       agent.mbd_params['alpha_bar_last'])
+
+
+def reset(agent):
+    agent.mbd_alpha_bars = None
+    agent.mbd_alphas = None
+    agent.mbd_forward_trace = None
+    agent.mbd_backward_trace = None
+    agent.mbd_score_trace = None
+    agent.mbd_final_actions = None
+    agent.mbd_final_costs = None
 
 
 def diffusion_schedule(iterations, first, last):
@@ -37,67 +63,44 @@ def reverse_step(latent, score, alpha, alpha_bar):
     return (latent + (1-alpha_bar) * score) / np.sqrt(alpha)
 
 
-def optimize_mbd_actions(solver, obs, evaluate_cost):
-    if solver.sample_type == 'cubic':
-        indices = np.round(np.linspace(0, solver.horizon-1, solver.n_knots)).astype(int)
-        if len(indices) < 2 or np.any(np.diff(indices) <= 0):
-            raise ValueError('MBD cubic sampling requires distinct knots within the horizon')
-    elif solver.sample_type == 'normal':
-        indices = np.arange(solver.horizon)
-    else:
-        raise ValueError(f'Unsupported MBD sample type: {solver.sample_type}')
-    sigma = np.asarray(solver.noise_sigma)
-    if sigma.shape != (solver.act_dim,) or not np.all(np.isfinite(sigma) & (sigma > 0)):
-        raise ValueError('MBD requires positive finite noise_sigma per action axis')
-    if solver.n_samples < 2:
+def optimize(agent, obs, evaluate_cost):
+    indices = knot_indices(agent, 'MBD')
+    sigma = positive_sigma(agent, 'MBD')
+    if agent.n_samples < 2:
         raise ValueError('MBD requires at least two samples per reverse stage')
-    p = solver.mbd_params
-    bars, alphas = diffusion_schedule(solver.n_iterations, p['alpha_bar_first'], p['alpha_bar_last'])
-    solver.mbd_alpha_bars, solver.mbd_alphas = bars, alphas
-    center = (solver.act_min + solver.act_max) / 2
-    clean = (solver.trajectory[indices] - center) / sigma
-    noise = solver.random_generator.normal(size=(solver.n_iterations, *clean.shape))
-    solver.mbd_forward_trace = forward_process(clean, alphas, noise)
-    latent = solver.mbd_forward_trace[-1].copy()
+    p = agent.mbd_params
+    bars, alphas = diffusion_schedule(agent.n_iterations, p['alpha_bar_first'], p['alpha_bar_last'])
+    agent.mbd_alpha_bars, agent.mbd_alphas = bars, alphas
+    center = (agent.act_min + agent.act_max) / 2
+    clean = (agent.trajectory[indices] - center) / sigma
+    noise = agent.random_generator.normal(size=(agent.n_iterations, *clean.shape))
+    agent.mbd_forward_trace = forward_process(clean, alphas, noise)
+    latent = agent.mbd_forward_trace[-1].copy()
     backward, scores = [latent.copy()], []
-    solver.iteration_best_costs = []
-    for iteration, (count, initial_state) in enumerate(rollout_batches(solver, obs)):
-        stage = solver.n_iterations - iteration
+    agent.iteration_best_costs = []
+    for iteration, (count, initial_state) in enumerate(rollout_batches(agent, obs)):
+        stage = agent.n_iterations - iteration
         abar, alpha = bars[stage], alphas[stage-1]
         proposal = latent / np.sqrt(abar)
-        raw = proposal + np.sqrt(1/abar-1) * solver.random_generator.normal(
-            size=(count, len(indices), solver.act_dim))
+        raw = proposal + np.sqrt(1/abar-1) * agent.random_generator.normal(
+            size=(count, len(indices), agent.act_dim))
         raw[0] = proposal
-        knots = np.clip(center + sigma * raw, solver.act_min, solver.act_max)
-        if solver.sample_type == 'cubic':
-            actions = np.clip(CubicSpline(indices, knots, axis=1)(np.arange(solver.horizon)),
-                              solver.act_min, solver.act_max)
-        else:
-            actions = knots
-        solver.rollout_func(solver.state_rollouts, actions, initial_state,
-                            num_workers=solver.num_workers, nstep=solver.horizon)
-        costs = np.asarray(evaluate_cost(actions))
-        finite = np.isfinite(costs)
-        if not finite.any():
-            raise FloatingPointError('All MBD rollout costs are non-finite')
-        weights = np.zeros(count)
-        weights[finite] = np.exp(-(costs[finite] - costs[finite].min()) / solver.temperature)
-        weights /= weights.sum()
-        solver.iteration_best_costs.append(float(costs[finite].min()))
+        knots = np.clip(center + sigma * raw, agent.act_min, agent.act_max)
+        actions = knots_to_actions(agent, indices, knots)
+        costs = rollout_costs(agent, actions, initial_state, evaluate_cost)
+        finite = finite_costs(costs, 'MBD')
+        weights = exp_weights(costs, agent.temperature, finite)
+        agent.iteration_best_costs.append(float(costs[finite].min()))
         candidates = (actions[:, indices] - center) / sigma
         weighted_clean = np.einsum('n,nkj->kj', weights, candidates)
         score = estimate_score(latent, weighted_clean, abar)
         latent = reverse_step(latent, score, alpha, abar)
         scores.append(score.copy())
         backward.append(latent.copy())
-    solver.mbd_backward_trace = np.asarray(backward)
-    solver.mbd_score_trace = np.asarray(scores)
-    solver.exp_weights = weights
-    solver.mbd_final_actions, solver.mbd_final_costs = actions.copy(), costs.copy()
-    final_knots = np.clip(center + sigma * latent, solver.act_min, solver.act_max)
-    if solver.sample_type == 'cubic':
-        plan = CubicSpline(indices, final_knots, axis=0)(np.arange(solver.horizon))
-    else:
-        plan = final_knots
-    solver.trajectory = np.clip(plan, solver.act_min, solver.act_max)
-    return solver.trajectory
+    agent.mbd_backward_trace = np.asarray(backward)
+    agent.mbd_score_trace = np.asarray(scores)
+    agent.exp_weights = weights
+    agent.mbd_final_actions, agent.mbd_final_costs = actions.copy(), costs.copy()
+    final_knots = np.clip(center + sigma * latent, agent.act_min, agent.act_max)
+    agent.trajectory = knots_to_actions(agent, indices, final_knots)
+    return agent.trajectory
