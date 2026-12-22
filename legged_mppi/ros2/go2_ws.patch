@@ -1,0 +1,225 @@
+diff --git a/controllers/ocs2_quadruped_controller/CMakeLists.txt b/controllers/ocs2_quadruped_controller/CMakeLists.txt
+index 2f8e813..8f7bffd 100644
+--- a/controllers/ocs2_quadruped_controller/CMakeLists.txt
++++ b/controllers/ocs2_quadruped_controller/CMakeLists.txt
+@@ -57,6 +57,7 @@ ament_target_dependencies(perceptive_terrain ${CONTROLLER_INCLUDE_DEPENDS})
+ add_library(${PROJECT_NAME} SHARED
+         src/Ocs2QuadrupedController.cpp
+         src/FSM/StateOCS2.cpp
++        src/FSM/StateMPPI.cpp
+ 
+         src/estimator/GroundTruth.cpp
+         src/estimator/LinearKalmanFilter.cpp
+@@ -284,6 +285,13 @@ if (BUILD_TESTING)
+     set_tests_properties(terrain_receiver_lock_test PROPERTIES
+         TIMEOUT 30
+         ENVIRONMENT "ROS_DOMAIN_ID=169;ROS_LOCALHOST_ONLY=1;ROS_LOG_DIR=/tmp/terrain_receiver_lock_test_logs")
++    add_executable(state_mppi_test test/state_mppi_test.cpp)
++    target_link_libraries(state_mppi_test ${PROJECT_NAME})
++    ament_target_dependencies(state_mppi_test ${CONTROLLER_INCLUDE_DEPENDS})
++    add_test(NAME state_mppi_test COMMAND state_mppi_test)
++    set_tests_properties(state_mppi_test PROPERTIES
++        TIMEOUT 30
++        ENVIRONMENT "ROS_DOMAIN_ID=175;ROS_LOCALHOST_ONLY=1;RMW_IMPLEMENTATION=rmw_fastrtps_cpp;ROS_LOG_DIR=/tmp/state_mppi_test_logs")
+     find_package(ament_lint_auto REQUIRED)
+     # the following line skips the linter which checks for copyrights
+     # comment the line when a copyright and license is added to all source files
+diff --git a/controllers/ocs2_quadruped_controller/src/Ocs2QuadrupedController.cpp b/controllers/ocs2_quadruped_controller/src/Ocs2QuadrupedController.cpp
+index d35dfca..ed73efd 100644
+--- a/controllers/ocs2_quadruped_controller/src/Ocs2QuadrupedController.cpp
++++ b/controllers/ocs2_quadruped_controller/src/Ocs2QuadrupedController.cpp
+@@ -20,7 +20,8 @@ namespace ocs2::legged_robot
+ {
+     namespace {
+         // Fixed-pose stand intermediate between PASSIVE and OCS2.
+-        // Enter via command=2 from PASSIVE, then command=4 transitions to OCS2.
++        // Enter via command=2 from PASSIVE, then command=4 transitions to OCS2, or
++        // mppi_entry_command (> 0 when mppi.enabled) to the external MPPI planner.
+         // Ported from colleague's quadruped_temp/run_v1.
+         class StateStandToOcs2 final : public BaseFixedStand {
+         public:
+@@ -28,9 +29,11 @@ namespace ocs2::legged_robot
+                              const std::vector<double>& target_pos,
+                              double kp,
+                              double kd,
+-                             std::function<bool()> ocs2_entry_allowed)
++                             std::function<bool()> ocs2_entry_allowed,
++                             int mppi_entry_command)
+                 : BaseFixedStand(ctrl_interfaces, target_pos, kp, kd),
+-                  ocs2_entry_allowed_(std::move(ocs2_entry_allowed)) {}
++                  ocs2_entry_allowed_(std::move(ocs2_entry_allowed)),
++                  mppi_entry_command_(mppi_entry_command) {}
+ 
+             FSMStateName checkChange() override {
+                 // Passive is an operator stop: accept it during the stand-up motion too.
+@@ -40,6 +43,9 @@ namespace ocs2::legged_robot
+                 if (percent_ < 1.5) {
+                     return FSMStateName::FIXEDSTAND;
+                 }
++                if (mppi_entry_command_ > 0 && ctrl_interfaces_.control_inputs_.command == mppi_entry_command_) {
++                    return FSMStateName::MPPI;
++                }
+                 switch (ctrl_interfaces_.control_inputs_.command) {
+                     case 4:
+                         // Stay standing until the perceptive terrain is usable.
+@@ -52,6 +58,7 @@ namespace ocs2::legged_robot
+ 
+         private:
+             std::function<bool()> ocs2_entry_allowed_;
++            int mppi_entry_command_;
+         };
+     }  // namespace
+ 
+@@ -200,13 +207,54 @@ namespace ocs2::legged_robot
+         stand_kp_ = auto_declare<double>("stand_kp", stand_kp_);
+         stand_kd_ = auto_declare<double>("stand_kd", stand_kd_);
+ 
++        // External MPPI planner (StateMPPI)
++        mppi_enabled_ = auto_declare<bool>("mppi.enabled", mppi_enabled_);
++        mppi_entry_command_ = auto_declare<int>("mppi.entry_command", mppi_entry_command_);
++        mppi_config_.topic = auto_declare<std::string>("mppi.topic", mppi_config_.topic);
++        mppi_config_.kp = auto_declare<double>("mppi.kp", mppi_config_.kp);
++        mppi_config_.kd = auto_declare<double>("mppi.kd", mppi_config_.kd);
++        mppi_config_.passive_kd = auto_declare<double>("mppi.passive_kd", mppi_config_.passive_kd);
++        mppi_config_.command_timeout = auto_declare<double>("mppi.command_timeout", mppi_config_.command_timeout);
++        mppi_config_.first_command_timeout =
++            auto_declare<double>("mppi.first_command_timeout", mppi_config_.first_command_timeout);
++        mppi_config_.entry_ramp_time = auto_declare<double>("mppi.entry_ramp_time", mppi_config_.entry_ramp_time);
++        mppi_config_.max_entry_error = auto_declare<double>("mppi.max_entry_error", mppi_config_.max_entry_error);
++        mppi_config_.max_target_step = auto_declare<double>("mppi.max_target_step", mppi_config_.max_target_step);
++        mppi_config_.max_tilt = auto_declare<double>("mppi.max_tilt", mppi_config_.max_tilt);
++        mppi_config_.joint_lower = auto_declare<std::vector<double>>("mppi.joint_lower", mppi_config_.joint_lower);
++        mppi_config_.joint_upper = auto_declare<std::vector<double>>("mppi.joint_upper", mppi_config_.joint_upper);
++
+         ctrl_comp_ = std::make_shared<CtrlComponent>(get_node(), ctrl_interfaces_);
+         ctrl_comp_->setupStateEstimate(estimator_type_);
+ 
++        if (mppi_enabled_)
++        {
++            // Commands 1, 2 and 4 already mean passive, stand and OCS2 in fixed stand.
++            if (mppi_entry_command_ <= 0 || mppi_entry_command_ == 1 || mppi_entry_command_ == 2 ||
++                mppi_entry_command_ == 4)
++            {
++                RCLCPP_ERROR(get_node()->get_logger(), "mppi.entry_command %d is reserved or invalid",
++                             mppi_entry_command_);
++                return CallbackReturn::ERROR;
++            }
++            try
++            {
++                state_list_.mppi = std::make_shared<StateMPPI>(ctrl_interfaces_, joint_names_, mppi_config_);
++            }
++            catch (const std::exception& e)
++            {
++                RCLCPP_ERROR(get_node()->get_logger(), "MPPI state: %s", e.what());
++                return CallbackReturn::ERROR;
++            }
++            RCLCPP_INFO(get_node()->get_logger(), "MPPI state enabled: command %d from fixed stand, targets on %s",
++                        mppi_entry_command_, mppi_config_.topic.c_str());
++        }
++
+         state_list_.passive = std::make_shared<StatePassive>(ctrl_interfaces_);
+         state_list_.fixedDown = std::make_shared<StateStandToOcs2>(
+             ctrl_interfaces_, stand_pos_, stand_kp_, stand_kd_,
+-            [ctrl_comp = ctrl_comp_] { return ctrl_comp->ocs2EntryAllowed(); });
++            [ctrl_comp = ctrl_comp_] { return ctrl_comp->ocs2EntryAllowed(); },
++            mppi_enabled_ ? mppi_entry_command_ : -1);
+         state_list_.ocs2 = std::make_shared<StateOCS2>(ctrl_interfaces_, ctrl_comp_);
+ 
+         return CallbackReturn::SUCCESS;
+@@ -231,6 +279,7 @@ namespace ocs2::legged_robot
+             "~/fsm_state", rclcpp::QoS(1).reliable().transient_local());
+         fsm_state_publisher_ =
+             std::make_unique<realtime_tools::RealtimePublisher<std_msgs::msg::String>>(fsm_state_raw_publisher_);
++        if (state_list_.mppi) state_list_.mppi->createSubscription(get_node());
+ 
+         return CallbackReturn::SUCCESS;
+     }
+@@ -322,6 +371,10 @@ namespace ocs2::legged_robot
+             return state_list_.fixedDown;
+         case FSMStateName::OCS2:
+             return state_list_.ocs2;
++        case FSMStateName::MPPI:
++            // Only fixed stand requests MPPI, and only when the state exists.
++            if (state_list_.mppi) return state_list_.mppi;
++            return state_list_.fixedDown;
+         default:
+             return state_list_.invalid;
+         }
+diff --git a/controllers/ocs2_quadruped_controller/src/Ocs2QuadrupedController.h b/controllers/ocs2_quadruped_controller/src/Ocs2QuadrupedController.h
+index 78908c5..5ad9dcd 100644
+--- a/controllers/ocs2_quadruped_controller/src/Ocs2QuadrupedController.h
++++ b/controllers/ocs2_quadruped_controller/src/Ocs2QuadrupedController.h
+@@ -14,6 +14,7 @@
+ 
+ #include <atomic>
+ #include <memory>
++#include <ocs2_quadruped_controller/FSM/StateMPPI.h>
+ #include <ocs2_quadruped_controller/FSM/StateOCS2.h>
+ #include <ocs2_quadruped_controller/control/CtrlComponent.h>
+ 
+@@ -23,6 +24,7 @@ namespace ocs2::legged_robot {
+         std::shared_ptr<StatePassive> passive;
+         std::shared_ptr<FSMState> fixedDown;
+         std::shared_ptr<StateOCS2> ocs2;
++        std::shared_ptr<StateMPPI> mppi;  // only with mppi.enabled
+     };
+ 
+     class Ocs2QuadrupedController final : public controller_interface::ControllerInterface {
+@@ -119,6 +121,11 @@ namespace ocs2::legged_robot {
+         double stand_kp_ = 80.0;
+         double stand_kd_ = 3.5;
+ 
++        // External MPPI planner (StateMPPI), entered from fixed stand with mppi.entry_command.
++        bool mppi_enabled_ = false;
++        int mppi_entry_command_ = 5;
++        MppiStateConfig mppi_config_;
++
+         rclcpp::Subscription<control_input_msgs::msg::Inputs>::SharedPtr control_input_subscription_;
+         // Set by any /control_input message with command 1, consumed by the next NORMAL update tick.
+         std::atomic<bool> passive_request_{false};
+diff --git a/descriptions/unitree/go2_description/config/real/robot_control.yaml b/descriptions/unitree/go2_description/config/real/robot_control.yaml
+index a03fd56..3a5d0bd 100644
+--- a/descriptions/unitree/go2_description/config/real/robot_control.yaml
++++ b/descriptions/unitree/go2_description/config/real/robot_control.yaml
+@@ -38,6 +38,27 @@ ocs2_quadruped_controller:
+                 0.0, 0.785398, -1.5708,
+                 0.0, 0.785398, -1.5708,
+                 0.0, 0.785398, -1.5708]
++    # External MPPI planner (RTWholeBodyMPPI legged_mppi/scripts/run_mppi_locomotion_ros2.py): from fixed
++    # stand, key 5 enters StateMPPI; the planner publishes only while ~/fsm_state is "mppi". kp/kd must equal
++    # the actuator gains of the MPPI rollout model (whole_body_mppi/models/go2/go2_mppi.xml).
++    mppi:
++      enabled: true
++      entry_command: 5
++      topic: /mppi/joint_targets
++      kp: 80.0
++      kd: 3.5
++      passive_kd: 3.5
++      command_timeout: 0.1        # [s] newest target older than this -> passive
++      first_command_timeout: 2.0  # [s] no first target after entry -> fixed stand
++      entry_ramp_time: 0.5        # [s] blend from the stand pose to the planner targets
++      max_entry_error: 0.5        # [rad] first target vs measured joint position -> fixed stand
++      max_target_step: 0.5        # [rad] between consecutive targets -> passive
++      max_tilt: 0.8               # [rad] base z vs world z -> passive
++      # Go2 joint limits in the joints order above (FL, FR, RL, RR); rear thighs have their own range.
++      joint_lower: [-1.0472, -1.5708, -2.7227, -1.0472, -1.5708, -2.7227,
++                    -1.0472, -0.5236, -2.7227, -1.0472, -0.5236, -2.7227]
++      joint_upper: [1.0472, 3.4907, -0.83776, 1.0472, 3.4907, -0.83776,
++                    1.0472, 4.5379, -0.83776, 1.0472, 4.5379, -0.83776]
+     joints:
+     - FL_hip_joint
+     - FL_thigh_joint
+diff --git a/libraries/controller_common/include/controller_common/common/enumClass.h b/libraries/controller_common/include/controller_common/common/enumClass.h
+index a0bec2d..e1ac149 100644
+--- a/libraries/controller_common/include/controller_common/common/enumClass.h
++++ b/libraries/controller_common/include/controller_common/common/enumClass.h
+@@ -19,7 +19,8 @@ enum class FSMStateName
+     BALANCETEST,
+ 
+     OCS2,
+-    RL
++    RL,
++    MPPI  // joint position targets from an external planner (ocs2_quadruped_controller StateMPPI)
+ };
+ 
+ enum class FSMMode
