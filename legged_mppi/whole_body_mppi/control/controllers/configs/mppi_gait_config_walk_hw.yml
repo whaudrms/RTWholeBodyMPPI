@@ -107,3 +107,16 @@ R_diag:
   - 0.001 # Hip joint (RL)
   - 0.001 # Thigh joint (RL)
   - 0.001 # Calf joint (RL)
+
+# ============================
+# Solver-specific Parameters
+# ============================
+# Weight temperatures set so that lambda means the same as in MPPI/DIAL:
+# lambda x the typical cost spread each solver sees on this task.
+# An unset temperature falls back to lambda; other keys keep the solver DEFAULTS.
+cma_mppi:
+  temperature: 0.5     # x cost std (lambda 0.15 x typical batch range/std 3.3)
+mpopi:
+  temperature: 300     # cost units (lambda 0.15 x typical final-batch cost range)
+# mbd: temperature stays unset (lambda). A cost-scaled value lowered the body
+# further in 15 s Go1/Go2 walks, so it is not set here.

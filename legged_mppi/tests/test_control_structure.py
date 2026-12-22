@@ -8,6 +8,7 @@ import argparse
 
 from whole_body_mppi.control.solvers import DEFAULT_MODE, SOLVERS
 from whole_body_mppi.control.solvers.base import MPPISolver
+from whole_body_mppi.control.solvers.common import solver_temperature
 from whole_body_mppi.control.solvers.options import add_mppi_mode_arguments, apply_mppi_mode
 from whole_body_mppi.control.controllers.base_controller import BASE_DIR, PACKAGE_ROOT
 from whole_body_mppi.control.controllers.mppi_locomotion import MPPI
@@ -60,6 +61,35 @@ class ControlStructureTests(unittest.TestCase):
         self.assertIsNone(parser.parse_args([]).mppi_mode)
         with self.assertRaises(ValueError):
             apply_mppi_mode(MPPISolver.__new__(MPPISolver), 'unknown')
+
+    def test_solver_temperature(self):
+        model = mujoco.MjModel.from_xml_string('''
+            <mujoco><worldbody><body><joint name="slide" type="slide"/>
+            <geom type="sphere" size="0.1" mass="1"/></body></worldbody>
+            <actuator><motor joint="slide"/></actuator></mujoco>''')
+        base = dict(dt=0.01, horizon=5, n_samples=6, n_iterations=2, noise_sigma=[0.1],
+                    n_workers=1, sample_type='normal', n_knots=3, seed=42, **{'lambda': 0.1})
+        sections = {'cma-mppi': ('cma_mppi', 'cma_params'), 'mpopi': ('mpopi', 'mpopi_params'),
+                    'mbd': ('mbd', 'mbd_params')}
+        for mode, (section, attr) in sections.items():
+            with self.subTest(solver=mode):
+                for value in (-1.0, 0.0, np.inf, np.nan):
+                    with self.assertRaises(ValueError):
+                        MPPISolver(model, {**base, section: {'temperature': value}},
+                                   initial_action=[0.], action_min=[-1.], action_max=[1.])
+                # Unset falls back to lambda; set replaces it in that solver only.
+                for temperature, expected in ((None, 0.1), (25.0, 25.0)):
+                    params = dict(base) if temperature is None else {**base, section: {'temperature': temperature}}
+                    solver = MPPISolver(model, params, initial_action=[0.],
+                                        action_min=[-1.], action_max=[1.])
+                    try:
+                        apply_mppi_mode(solver, mode)
+                        self.assertEqual(solver_temperature(solver, getattr(solver, attr)), expected)
+                        self.assertEqual(solver.temperature, 0.1)
+                        plan = solver.optimize_actions(np.zeros(2), lambda a: np.sum(a**2, axis=(1, 2)))
+                        self.assertTrue(np.isfinite(plan).all())
+                    finally:
+                        solver.shutdown()
 
     def test_registry_resources_resolve(self):
         for task, params in TASKS.items():

@@ -49,9 +49,15 @@ This is a bounded knot/action-space adaptation, not full state-trajectory
 diffusion or exact unconstrained inference. Clipping is a practical constraint
 approximation. DIAL annealing and CMA/MPOPI covariance adaptation are not used.
 
-Weights use `exp(-(cost-min_cost)/lambda)`, as in study MBD and current MPOPI.
+Weights use `exp(-(cost-min_cost)/temperature)`, as in study MBD and MPOPI.
 This differs from MPPI/DIAL min-max normalization and CMA standard-deviation
-normalization. Existing `lambda` may need tuning for locomotion cost magnitudes.
+normalization. `mbd: temperature` (cost units) is unset in the task YAMLs, so
+MBD uses `lambda` and its weights collapse onto the best candidate of each
+stage. A cost-scaled value (`lambda` x the typical stage cost range, 2200 for
+walking) did not help: in 15 s Go1/Go2 walks MBD still drifted past the goal
+and the body dropped lower. Stage cost ranges differ by an order of magnitude
+across the noise schedule, so a single temperature cannot match MPPI at every
+stage.
 
 The total control-cycle budget is `n_samples`, split across reverse stages
 with the remainder assigned to earlier executed stages. For example, 10/3

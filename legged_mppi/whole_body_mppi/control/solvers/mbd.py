@@ -5,19 +5,20 @@ https://arxiv.org/pdf/2407.01573
 
 Sampling : stage i draws latent / sqrt(abar_i) + sqrt(1/abar_i - 1) * N(0, 1);
            candidate 0 is the stage proposal
-Weights  : exp(-(c - c_min) / lambda)
+Weights  : exp(-(c - c_min) / temperature);
+           temperature: `mbd: temperature` (cost units) or, unset, lambda
 Update   : Monte Carlo score from the weighted candidates, one reverse diffusion step
 Keeps    : the warm-start plan only (the forward diffusion restarts every cycle)
 Budget   : n_samples split over the reverse stages (n_iterations)
 """
 import numpy as np
 from whole_body_mppi.control.solvers.common import (
-    exp_weights, finite_costs, knot_indices, knots_to_actions, positive_sigma,
-    rollout_batches, rollout_costs)
+    check_temperature, exp_weights, finite_costs, knot_indices, knots_to_actions,
+    positive_sigma, rollout_batches, rollout_costs, solver_temperature)
 
 NAME = 'mbd'
 HELP = 'Use model-based diffusion and Monte Carlo score ascent.'
-DEFAULTS = dict(alpha_bar_first=0.98, alpha_bar_last=0.2)
+DEFAULTS = dict(alpha_bar_first=0.98, alpha_bar_last=0.2, temperature=None)
 
 
 def setup(agent, params):
@@ -25,6 +26,7 @@ def setup(agent, params):
     agent.mbd_params = {**DEFAULTS, **params.get('mbd', {})}
     diffusion_schedule(agent.n_iterations, agent.mbd_params['alpha_bar_first'],
                        agent.mbd_params['alpha_bar_last'])
+    check_temperature(agent.mbd_params, 'MBD')
 
 
 def reset(agent):
@@ -69,6 +71,7 @@ def optimize(agent, obs, evaluate_cost):
     if agent.n_samples < 2:
         raise ValueError('MBD requires at least two samples per reverse stage')
     p = agent.mbd_params
+    temperature = solver_temperature(agent, p)
     bars, alphas = diffusion_schedule(agent.n_iterations, p['alpha_bar_first'], p['alpha_bar_last'])
     agent.mbd_alpha_bars, agent.mbd_alphas = bars, alphas
     center = (agent.act_min + agent.act_max) / 2
@@ -89,7 +92,7 @@ def optimize(agent, obs, evaluate_cost):
         actions = knots_to_actions(agent, indices, knots)
         costs = rollout_costs(agent, actions, initial_state, evaluate_cost)
         finite = finite_costs(costs, 'MBD')
-        weights = exp_weights(costs, agent.temperature, finite)
+        weights = exp_weights(costs, temperature, finite)
         agent.iteration_best_costs.append(float(costs[finite].min()))
         candidates = (actions[:, indices] - center) / sigma
         weighted_clean = np.einsum('n,nkj->kj', weights, candidates)

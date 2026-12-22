@@ -281,6 +281,7 @@ These configuration files include:
 
 #### **Temperature (`lambda`)**
 - Governs the balance between exploration and exploitation in MPPI.
+- MPPI/DIAL divide cost differences by the batch cost range, so `lambda` does not depend on the cost scale. CMA-MPPI (cost std) and MPOPI (raw costs) take their own `temperature` from the `cma_mppi:` / `mpopi:` sections, set per task to `lambda` x the typical cost spread; MBD uses `lambda` unless `mbd: temperature` is set.
 
 To adjust these settings, simply edit the relevant YAML file (e.g., `config.yaml`) and rerun your task.
 

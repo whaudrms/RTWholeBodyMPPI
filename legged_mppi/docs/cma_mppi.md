@@ -30,12 +30,19 @@ cma_mppi:
   sigma_max: 3.0
   elite_ratio: 0.0  # Zero uses all finite-cost candidates.
   reward_normalization: true
+  temperature: null  # Unset uses lambda; the task YAMLs set lambda x 3.3.
 ```
 
 Weights follow the study CMA implementation: exponential cost differences
 with temperature scaled by the cost standard deviation when
 `reward_normalization` is true. No smoothing or control cost terms from
-the study repository are added. The existing `lambda` may need tuning.
+the study repository are added. With `lambda` itself the weights were much
+sharper than MPPI/DIAL (effective sample size about 1.35 of 10), because a
+10-candidate batch spans about 3.3 standard deviations. The task YAMLs
+therefore set `cma_mppi: temperature` to `lambda` x 3.3 (0.33 to 0.5),
+which gives an effective sample size of about 2 to 3 of 10, as in DIAL.
+The covariance still settles at `sigma_min`, since the variance is taken
+around the updated mean.
 
 For cubic sampling, candidates and diagonal covariance live at the existing
 knots. Bounded knots are interpolated, then dense actions are clipped again.

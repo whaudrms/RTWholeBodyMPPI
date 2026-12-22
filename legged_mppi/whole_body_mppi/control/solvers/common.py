@@ -68,6 +68,18 @@ def positive_sigma(agent, label):
 
 # Weights ----------------------------------------------------------------------
 
+def solver_temperature(agent, params):
+    """The solver's own `temperature` (its YAML section) or, unset, the shared lambda."""
+    value = params.get('temperature')
+    return agent.temperature if value is None else value
+
+
+def check_temperature(params, label):
+    value = params.get('temperature')
+    if value is not None and not (np.isfinite(value) and value > 0):
+        raise ValueError(f'{label} temperature must be positive and finite (or unset for lambda)')
+
+
 def finite_costs(costs, label):
     """Mask of usable rollouts; non-finite costs get zero weight."""
     finite = np.isfinite(costs)

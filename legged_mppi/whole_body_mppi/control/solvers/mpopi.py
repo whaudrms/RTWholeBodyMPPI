@@ -5,7 +5,8 @@ https://arxiv.org/pdf/2508.11917
 
 Sampling : proposal + noise_sigma * N(0, covariance); the covariance couples the action
            axes at each knot/step, not different time points; candidate 0 is the proposal
-Weights  : log-rank over the elites (adaptation), exp(-(c - c_min) / lambda) (final batch)
+Weights  : log-rank over the elites (adaptation), exp(-(c - c_min) / temperature) (final
+           batch); temperature: `mpopi: temperature` (cost units) or, unset, lambda
 Update   : earlier batches move the proposal and covariance towards the elites;
            the plan is the weighted mean of the final batch alone
 Keeps    : the warm-start plan only (the covariance restarts from identity every cycle)
@@ -13,12 +14,13 @@ Budget   : n_samples split over n_iterations
 """
 import numpy as np
 from whole_body_mppi.control.solvers.common import (
-    best_indices, exp_weights, finite_costs, knot_indices, knots_to_actions,
-    positive_sigma, rollout_batches, rollout_costs)
+    best_indices, check_temperature, exp_weights, finite_costs, knot_indices,
+    knots_to_actions, positive_sigma, rollout_batches, rollout_costs, solver_temperature)
 
 NAME = 'mpopi'
 HELP = 'Use elite full-covariance proposal adaptation and MPPI.'
-DEFAULTS = dict(elite_fraction=0.2, learning_rate=0.5, covariance_floor=1e-3)
+DEFAULTS = dict(elite_fraction=0.2, learning_rate=0.5, covariance_floor=1e-3,
+                temperature=None)
 
 
 def setup(agent, params):
@@ -30,6 +32,7 @@ def setup(agent, params):
             or not 0 <= p['learning_rate'] <= 1
             or not 0 < p['covariance_floor'] <= 1):
         raise ValueError('Invalid MPOPI elite or covariance parameters')
+    check_temperature(p, 'MPOPI')
 
 
 def reset(agent):
@@ -64,6 +67,7 @@ def optimize(agent, obs, evaluate_cost):
     if agent.n_samples < 2:
         raise ValueError('MPOPI requires at least two samples per iteration')
     p = agent.mpopi_params
+    temperature = solver_temperature(agent, p)
     proposal = agent.trajectory[indices].copy()
     # Reinitialize at every MPC cycle, unlike persistent CMA covariance.
     covariance = np.broadcast_to(np.eye(agent.act_dim),
@@ -82,7 +86,7 @@ def optimize(agent, obs, evaluate_cost):
         actions = knots_to_actions(agent, indices, knots)
         costs = rollout_costs(agent, actions, initial_state, evaluate_cost)
         finite = finite_costs(costs, 'MPOPI')
-        weights = exp_weights(costs, agent.temperature, finite)
+        weights = exp_weights(costs, temperature, finite)
         agent.iteration_best_costs.append(float(costs[finite].min()))
         if iteration < agent.n_iterations - 1:
             elite_count = max(1, int(np.ceil(p['elite_fraction'] * count)))
