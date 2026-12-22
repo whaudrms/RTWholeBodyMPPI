@@ -41,7 +41,19 @@ The notebooks also need Jupyter (`pip install notebook`).
 
 ### Go2 hardware
 
-Install `cyclonedds` and `unitree_sdk2py` in the same environment: [Go2 hardware runtime, Install](legged_mppi/whole_body_mppi/hardware/README.md#install).
+Only the Go2 runtime (`run_mppi_go2.py` and its setup scripts, for the robot or the `unitree_mujoco` simulator) needs the Unitree SDK; `simulate_mppi.py` and the notebooks do not. It is not installed with `legged_mppi`. In the same environment, from the repository root:
+
+```bash
+pip install cyclonedds==0.10.5
+git clone https://github.com/unitreerobotics/unitree_sdk2_python.git ../unitree_sdk2_python
+pip install --no-deps -e ../unitree_sdk2_python
+```
+
+Keep `--no-deps`: the SDK pins `cyclonedds` 0.10.2, which pip would build from source. Check the installation with:
+
+```bash
+python -c "import mujoco, unitree_sdk2py"
+```
 
 ### Go1 hardware (ROS 1)
 
